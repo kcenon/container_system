@@ -1,5 +1,7 @@
 # gRPC Adapter Implementation Guide
 
+> **Language:** **English** | [한국어](GRPC_ADAPTER_IMPLEMENTATION_KO.md)
+
 **Zero Modification Approach - Technical Specification**
 
 ---

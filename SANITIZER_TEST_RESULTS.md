@@ -1,5 +1,7 @@
 # Sanitizer Test Results
 
+> **Language:** **English** | [한국어](SANITIZER_TEST_RESULTS_KO.md)
+
 ## Executive Summary
 
 **All sanitizer tests PASS locally with no warnings or errors detected.**
