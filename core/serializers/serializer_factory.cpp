@@ -31,6 +31,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 *****************************************************************************/
 
 #include "serializer_factory.h"
+#include "binary_serializer.h"
+#include "json_serializer.h"
+#include "xml_serializer.h"
+#include "msgpack_serializer.h"
 
 namespace container_module
 {
@@ -38,16 +42,19 @@ namespace container_module
 std::unique_ptr<serializer_strategy>
 serializer_factory::create(serialization_format fmt) noexcept
 {
-	// Concrete serializer implementations will be added in Issue #314
-	// For now, return nullptr to indicate format-specific serializers are not yet available
 	switch (fmt)
 	{
 		case serialization_format::binary:
+			return std::make_unique<binary_serializer>();
+
 		case serialization_format::json:
+			return std::make_unique<json_serializer>();
+
 		case serialization_format::xml:
+			return std::make_unique<xml_serializer>();
+
 		case serialization_format::msgpack:
-			// TODO(#314): Return concrete serializer implementations
-			return nullptr;
+			return std::make_unique<msgpack_serializer>();
 
 		case serialization_format::auto_detect:
 		case serialization_format::unknown:
