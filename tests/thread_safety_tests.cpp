@@ -1245,6 +1245,54 @@ TEST_F(ContainerThreadSafetyTest, EpochManagerReclaimedCountTracksObjects) {
               static_cast<size_t>(num_objects));
 }
 
+TEST_F(ContainerThreadSafetyTest, EpochManagerDefersReclamationWhileReaderPinned) {
+    epoch_manager& em = epoch_manager::instance();
+    em.force_gc();
+
+    std::atomic<bool> reader_pinned{false};
+    std::atomic<bool> release_reader{false};
+    std::atomic<bool> deleted{false};
+
+    int* guarded_obj = new int(42);
+
+    std::thread reader([&]() {
+        epoch_guard guard;
+        reader_pinned.store(true, std::memory_order_release);
+        while (!release_reader.load(std::memory_order_acquire)) {
+            // Safe to dereference guarded_obj while pinned
+            EXPECT_EQ(*guarded_obj, 42);
+            std::this_thread::yield();
+        }
+    });
+
+    while (!reader_pinned.load(std::memory_order_acquire)) {
+        std::this_thread::yield();
+    }
+
+    // Defer deletion while reader is pinned in current epoch
+    em.defer_delete(guarded_obj, [&deleted](void* p) {
+        delete static_cast<int*>(p);
+        deleted.store(true, std::memory_order_release);
+    });
+
+    // Attempt multiple GC cycles while reader is still pinned:
+    // object MUST NOT be reclaimed prematurely (prevents UAF).
+    for (int i = 0; i < 5; ++i) {
+        em.try_gc();
+    }
+    EXPECT_FALSE(deleted.load(std::memory_order_acquire));
+
+    // Unpin reader and wait for exit
+    release_reader.store(true, std::memory_order_release);
+    reader.join();
+
+    // Now GC can safely reclaim the deferred object
+    for (int i = 0; i < 5 && !deleted.load(std::memory_order_acquire); ++i) {
+        em.try_gc();
+    }
+    EXPECT_TRUE(deleted.load(std::memory_order_acquire));
+}
+
 TEST_F(ContainerThreadSafetyTest, EpochManagerTypedDeferDelete) {
     epoch_manager& em = epoch_manager::instance();
 
