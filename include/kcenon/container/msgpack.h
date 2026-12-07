@@ -739,6 +739,7 @@ namespace kcenon::container
 				return std::nullopt;
 			}
 
+			const size_t saved_offset = offset_;
 			uint8_t byte = data_[offset_];
 			size_t len = 0;
 
@@ -753,19 +754,19 @@ namespace kcenon::container
 				switch (byte)
 				{
 				case msgpack_format::STR8:
-					if (offset_ + 2 > size_) return std::nullopt;
+					if (size_ - offset_ < 2) return std::nullopt;
 					++offset_;
 					len = data_[offset_++];
 					break;
 
 				case msgpack_format::STR16:
-					if (offset_ + 3 > size_) return std::nullopt;
+					if (size_ - offset_ < 3) return std::nullopt;
 					++offset_;
 					len = read_be16();
 					break;
 
 				case msgpack_format::STR32:
-					if (offset_ + 5 > size_) return std::nullopt;
+					if (size_ - offset_ < 5) return std::nullopt;
 					++offset_;
 					len = read_be32();
 					break;
@@ -775,8 +776,9 @@ namespace kcenon::container
 				}
 			}
 
-			if (offset_ + len > size_)
+			if (len > size_ - offset_)
 			{
+				offset_ = saved_offset;
 				return std::nullopt;
 			}
 
@@ -795,25 +797,26 @@ namespace kcenon::container
 				return std::nullopt;
 			}
 
+			const size_t saved_offset = offset_;
 			uint8_t byte = data_[offset_];
 			size_t len = 0;
 
 			switch (byte)
 			{
 			case msgpack_format::BIN8:
-				if (offset_ + 2 > size_) return std::nullopt;
+				if (size_ - offset_ < 2) return std::nullopt;
 				++offset_;
 				len = data_[offset_++];
 				break;
 
 			case msgpack_format::BIN16:
-				if (offset_ + 3 > size_) return std::nullopt;
+				if (size_ - offset_ < 3) return std::nullopt;
 				++offset_;
 				len = read_be16();
 				break;
 
 			case msgpack_format::BIN32:
-				if (offset_ + 5 > size_) return std::nullopt;
+				if (size_ - offset_ < 5) return std::nullopt;
 				++offset_;
 				len = read_be32();
 				break;
@@ -822,8 +825,9 @@ namespace kcenon::container
 				return std::nullopt;
 			}
 
-			if (offset_ + len > size_)
+			if (len > size_ - offset_)
 			{
+				offset_ = saved_offset;
 				return std::nullopt;
 			}
 
