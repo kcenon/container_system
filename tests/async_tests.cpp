@@ -1081,6 +1081,35 @@ TEST_F(AsyncTaskTest, MakeReadyTaskMoveSemantic) {
     EXPECT_EQ(t.get(), "ready");
 }
 
+TEST(AsyncWorkerPoolRegressionTest, HighConcurrencyBoundedPoolExecution) {
+    constexpr int kNumTasks = 64;
+    std::vector<task<kcenon::common::Result<std::vector<uint8_t>>>> tasks;
+    tasks.reserve(kNumTasks);
+
+    std::vector<std::shared_ptr<kcenon::container::value_container>> containers;
+    std::vector<std::unique_ptr<async_container>> async_containers;
+    containers.reserve(kNumTasks);
+    async_containers.reserve(kNumTasks);
+
+    for (int i = 0; i < kNumTasks; ++i) {
+        auto c = std::make_shared<kcenon::container::value_container>();
+        c->set("idx", i);
+        c->set("payload", std::string("bounded_pool_test_") + std::to_string(i));
+        containers.push_back(c);
+        async_containers.push_back(std::make_unique<async_container>(c));
+        tasks.push_back(async_containers.back()->serialize_async());
+    }
+
+    for (int i = 0; i < kNumTasks; ++i) {
+        while (!tasks[i].done()) {
+            std::this_thread::sleep_for(1ms);
+        }
+        auto res = tasks[i].get();
+        ASSERT_TRUE(res.is_ok());
+        EXPECT_FALSE(res.value().empty());
+    }
+}
+
 // =============================================================================
 // Feature detection test
 // =============================================================================

@@ -2530,6 +2530,64 @@ TEST_F(MetricsTest, MetricsDisabledNoOverhead) {
     EXPECT_EQ(metrics.operations.serializations.load(), 0U);
 }
 
+TEST(ValueContainerMoveSemanticsRegressionTest, MoveConstructorPreservesValuesAndHeader) {
+    value_container original;
+    original.set_source("src_id", "src_sub");
+    original.set_target("dst_id", "dst_sub");
+    original.set_message_type("order_event");
+    original.set("symbol", std::string("AAPL"));
+    original.set("price", 195.25);
+    original.set("qty", 500);
+
+    ASSERT_EQ(original.size(), 3U);
+
+    value_container moved(std::move(original));
+
+    EXPECT_EQ(moved.source_id(), "src_id");
+    EXPECT_EQ(moved.source_sub_id(), "src_sub");
+    EXPECT_EQ(moved.target_id(), "dst_id");
+    EXPECT_EQ(moved.target_sub_id(), "dst_sub");
+    EXPECT_EQ(moved.message_type(), "order_event");
+    ASSERT_EQ(moved.size(), 3U);
+
+    auto sym = moved.get("symbol");
+    ASSERT_TRUE(sym.has_value());
+    EXPECT_EQ(std::get<std::string>(sym->data), "AAPL");
+
+    auto price = moved.get("price");
+    ASSERT_TRUE(price.has_value());
+    EXPECT_DOUBLE_EQ(std::get<double>(price->data), 195.25);
+
+    auto qty = moved.get("qty");
+    ASSERT_TRUE(qty.has_value());
+    EXPECT_EQ(std::get<int>(qty->data), 500);
+
+    // Moved-from container must remain in a valid, empty state
+    EXPECT_EQ(original.size(), 0U);
+    EXPECT_FALSE(original.get("symbol").has_value());
+}
+
+TEST(ValueContainerMoveSemanticsRegressionTest, MoveAssignmentPreservesValuesAndZeroCopyState) {
+    value_container original;
+    original.set_source("s1", "ss1");
+    original.set_message_type("telemetry");
+    original.set("temp", 36.5);
+    original.set("active", true);
+
+    auto serialized = original.serialize_string(value_container::serialization_format::binary).value();
+    value_container lazy_src(serialized, true);
+
+    value_container target;
+    target.set("stale", 999);
+    target = std::move(lazy_src);
+
+    EXPECT_EQ(target.message_type(), "telemetry");
+    EXPECT_EQ(target.source_id(), "s1");
+    auto view = target.get("temp", as_view);
+    ASSERT_TRUE(view.has_value());
+    EXPECT_EQ(lazy_src.size(), 0U);
+}
+
 // Main function for running tests
 int main(int argc, char **argv) {
     ::testing::InitGoogleTest(&argc, argv);
