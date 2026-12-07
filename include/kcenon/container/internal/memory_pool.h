@@ -47,8 +47,8 @@ public:
         return p;
     }
 
-    void deallocate(void* p) {
-        if (!p) return;
+    bool deallocate(void* p) {
+        if (!p) return false;
         std::lock_guard<std::mutex> lock(mutex_);
 
         // Validate pointer belongs to one of our pool chunks.
@@ -65,12 +65,13 @@ public:
             }
         }
         if (!found) {
-            return;
+            return false;
         }
 
         *reinterpret_cast<void**>(p) = free_list_;
         free_list_ = p;
         --allocated_count_;
+        return true;
     }
 
     std::size_t block_size() const noexcept { return block_size_; }

@@ -4,6 +4,7 @@
 
 #include <kcenon/container/serializers/binary_serializer.h>
 #include <kcenon/container/container.h>
+#include <kcenon/container/error_codes.h>
 #include "utilities/core/convert_string.h"
 #include "utilities/core/formatter.h"
 
@@ -69,7 +70,7 @@ binary_serializer::serialize(const value_container& container) const noexcept
 		{
 			return kcenon::common::Result<std::vector<uint8_t>>(
 				kcenon::common::error_info{
-					-1,
+					error_codes::serialization_failed,
 					"Failed to convert binary string to bytes: " + err,
 					"binary_serializer"});
 		}
@@ -80,7 +81,7 @@ binary_serializer::serialize(const value_container& container) const noexcept
 	{
 		return kcenon::common::Result<std::vector<uint8_t>>(
 			kcenon::common::error_info{
-				-2,
+				error_codes::memory_allocation_failed,
 				"Memory allocation failed during binary serialization",
 				"binary_serializer"});
 	}
@@ -88,7 +89,7 @@ binary_serializer::serialize(const value_container& container) const noexcept
 	{
 		return kcenon::common::Result<std::vector<uint8_t>>(
 			kcenon::common::error_info{
-				-1,
+				error_codes::serialization_failed,
 				std::string("Binary serialization failed: ") + e.what(),
 				"binary_serializer"});
 	}

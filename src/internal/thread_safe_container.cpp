@@ -73,7 +73,7 @@ namespace kcenon::container
         std::shared_lock lock(mutex_);
         read_count_.fetch_add(1, std::memory_order_relaxed);
 
-        auto it = values_.find(std::string(key));
+        auto it = values_.find(key);
         if (it != values_.end()) {
             return it->second;
         }
@@ -85,15 +85,20 @@ namespace kcenon::container
         std::unique_lock lock(mutex_);
         write_count_.fetch_add(1, std::memory_order_relaxed);
 
-        values_[std::string(key)] = std::move(value);
+        auto it = values_.find(key);
+        if (it != values_.end()) {
+            it->second = std::move(value);
+        } else {
+            values_.emplace(std::string(key), std::move(value));
+        }
     }
 
     bool thread_safe_container::remove(std::string_view key)
     {
         std::unique_lock lock(mutex_);
         write_count_.fetch_add(1, std::memory_order_relaxed);
-        
-        auto it = values_.find(std::string(key));
+
+        auto it = values_.find(key);
         if (it != values_.end()) {
             values_.erase(it);
             return true;
@@ -124,7 +129,7 @@ namespace kcenon::container
     {
         std::shared_lock lock(mutex_);
         read_count_.fetch_add(1, std::memory_order_relaxed);
-        return values_.find(std::string(key)) != values_.end();
+        return values_.find(key) != values_.end();
     }
 
     std::vector<std::string> thread_safe_container::keys() const
@@ -189,7 +194,7 @@ namespace kcenon::container
         std::unique_lock lock(mutex_);
         write_count_.fetch_add(1, std::memory_order_relaxed);
 
-        auto it = values_.find(std::string(key));
+        auto it = values_.find(key);
         if (it != values_.end()) {
             if (it->second == expected) {
                 it->second = desired;

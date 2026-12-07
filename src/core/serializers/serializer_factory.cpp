@@ -14,24 +14,31 @@ namespace kcenon::container
 std::unique_ptr<serializer_strategy>
 serializer_factory::create(serialization_format fmt) noexcept
 {
-	switch (fmt)
+	try
 	{
-		case serialization_format::binary:
-			return std::make_unique<binary_serializer>();
+		switch (fmt)
+		{
+			case serialization_format::binary:
+				return std::make_unique<binary_serializer>();
 
-		case serialization_format::json:
-			return std::make_unique<json_serializer>();
+			case serialization_format::json:
+				return std::make_unique<json_serializer>();
 
-		case serialization_format::xml:
-			return std::make_unique<xml_serializer>();
+			case serialization_format::xml:
+				return std::make_unique<xml_serializer>();
 
-		case serialization_format::msgpack:
-			return std::make_unique<msgpack_serializer>();
+			case serialization_format::msgpack:
+				return std::make_unique<msgpack_serializer>();
 
-		case serialization_format::auto_detect:
-		case serialization_format::unknown:
-		default:
-			return nullptr;
+			case serialization_format::auto_detect:
+			case serialization_format::unknown:
+			default:
+				return nullptr;
+		}
+	}
+	catch (const std::bad_alloc&)
+	{
+		return nullptr;
 	}
 }
 

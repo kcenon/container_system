@@ -733,6 +733,53 @@ TEST_F(PoolAllocatorTest, PoolDeallocateNullptrIsSafe) {
     pool_deallocate<int>(nullptr);
 }
 
+TEST_F(MemoryPoolTest, DeallocateReturnsOwnershipStatus) {
+    void* valid_ptr = pool->allocate();
+    ASSERT_NE(valid_ptr, nullptr);
+
+    int stack_var = 123;
+    EXPECT_FALSE(pool->deallocate(&stack_var));
+    EXPECT_FALSE(pool->deallocate(nullptr));
+    EXPECT_TRUE(pool->deallocate(valid_ptr));
+}
+
+TEST_F(PoolAllocatorTest, CrossThreadDeallocationAfterAllocatingThreadExits) {
+    struct AllocationRecord {
+        void* ptr;
+        std::size_t size;
+        std::uint8_t pattern;
+    };
+
+    std::vector<AllocationRecord> records;
+    constexpr std::size_t sizes[] = {16, 64, 128, 256, 512, 1024};
+
+    // Allocate on a worker thread that terminates before deallocation
+    std::thread producer([&]() {
+        auto& alloc = pool_allocator::instance();
+        for (std::size_t i = 0; i < 60; ++i) {
+            const std::size_t sz = sizes[i % (sizeof(sizes) / sizeof(sizes[0]))];
+            void* p = alloc.allocate(sz);
+            ASSERT_NE(p, nullptr);
+            // Verify max_align_t alignment
+            EXPECT_EQ(reinterpret_cast<std::uintptr_t>(p) % alignof(std::max_align_t), 0U);
+            const auto pat = static_cast<std::uint8_t>((i + 1) & 0xFF);
+            std::memset(p, pat, sz);
+            records.push_back({p, sz, pat});
+        }
+    });
+    producer.join();
+
+    // Producer thread has exited; verify payload integrity and deallocate on main thread
+    auto& main_alloc = pool_allocator::instance();
+    for (const auto& rec : records) {
+        const auto* bytes = static_cast<const std::uint8_t*>(rec.ptr);
+        for (std::size_t b = 0; b < rec.size; ++b) {
+            ASSERT_EQ(bytes[b], rec.pattern);
+        }
+        main_alloc.deallocate(rec.ptr, rec.size);
+    }
+}
+
 // ============================================================================
 // Main entry point
 // ============================================================================
