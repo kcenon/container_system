@@ -108,42 +108,67 @@ namespace kcenon::container
 		: parsed_data_(other.parsed_data_)
 		, changed_data_(other.changed_data_)
 		, data_string_(std::move(other.data_string_))
+		, raw_data_ptr_(std::move(other.raw_data_ptr_))
+		, value_index_(std::move(other.value_index_))
+		, index_built_(other.index_built_)
+		, zero_copy_mode_(other.zero_copy_mode_)
 		, source_id_(std::move(other.source_id_))
 		, source_sub_id_(std::move(other.source_sub_id_))
 		, target_id_(std::move(other.target_id_))
 		, target_sub_id_(std::move(other.target_sub_id_))
 		, message_type_(std::move(other.message_type_))
 		, version_(std::move(other.version_))
-		// Legacy units_ and data_type_map_ removed
+		, optimized_units_(std::move(other.optimized_units_))
+		, use_soo_(other.use_soo_)
+		, heap_allocations_(other.heap_allocations_.exchange(0, std::memory_order_relaxed))
+		, stack_allocations_(other.stack_allocations_.exchange(0, std::memory_order_relaxed))
+		, validation_errors_(std::move(other.validation_errors_))
 	{
 		if (metrics_manager::is_enabled())
 		{
 			metrics_manager::get().operations.moves.fetch_add(1, std::memory_order_relaxed);
 		}
-		// Reset other to a valid state
+		// Reset other to a valid, empty state
 		other.parsed_data_ = true;
 		other.changed_data_ = false;
+		other.index_built_ = false;
+		other.zero_copy_mode_ = false;
+		other.value_index_.reset();
 	}
-	
+
 	value_container& value_container::operator=(value_container&& other) noexcept
 	{
 		if (this != &other)
 		{
+			parsed_data_ = other.parsed_data_;
+			changed_data_ = other.changed_data_;
+			data_string_ = std::move(other.data_string_);
+			raw_data_ptr_ = std::move(other.raw_data_ptr_);
+			value_index_ = std::move(other.value_index_);
+			index_built_ = other.index_built_;
+			zero_copy_mode_ = other.zero_copy_mode_;
 			source_id_ = std::move(other.source_id_);
 			source_sub_id_ = std::move(other.source_sub_id_);
 			target_id_ = std::move(other.target_id_);
 			target_sub_id_ = std::move(other.target_sub_id_);
 			message_type_ = std::move(other.message_type_);
 			version_ = std::move(other.version_);
-			parsed_data_ = other.parsed_data_;
-			changed_data_ = other.changed_data_;
-			data_string_ = std::move(other.data_string_);
-		optimized_units_ = std::move(other.optimized_units_);
-		use_soo_ = other.use_soo_;
-			
-			// Reset other to a valid state
+			optimized_units_ = std::move(other.optimized_units_);
+			use_soo_ = other.use_soo_;
+			heap_allocations_.store(
+				other.heap_allocations_.exchange(0, std::memory_order_relaxed),
+				std::memory_order_relaxed);
+			stack_allocations_.store(
+				other.stack_allocations_.exchange(0, std::memory_order_relaxed),
+				std::memory_order_relaxed);
+			validation_errors_ = std::move(other.validation_errors_);
+
+			// Reset other to a valid, empty state
 			other.parsed_data_ = true;
 			other.changed_data_ = false;
+			other.index_built_ = false;
+			other.zero_copy_mode_ = false;
+			other.value_index_.reset();
 		}
 		return *this;
 	}

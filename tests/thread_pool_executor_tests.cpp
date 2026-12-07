@@ -190,6 +190,33 @@ TEST_F(ThreadPoolExecutorTest, MakeExecutorAwaitableDeducesType) {
     EXPECT_FALSE(awaitable_str.await_ready());
 }
 
+TEST_F(ThreadPoolExecutorTest, AsyncExecutorContextConcurrentAccess) {
+    auto& ctx = async_executor_context::instance();
+    std::vector<std::thread> threads;
+    constexpr int kThreads = 8;
+    constexpr int kIters = 200;
+
+    for (int t = 0; t < kThreads; ++t) {
+        threads.emplace_back([&ctx, t]() {
+            for (int i = 0; i < kIters; ++i) {
+                if (t % 2 == 0) {
+                    ctx.set_executor(executor_ptr{});
+                    ctx.clear_executor();
+                } else {
+                    auto exec = ctx.get_executor();
+                    (void)exec;
+                    (void)ctx.has_executor();
+                }
+            }
+        });
+    }
+
+    for (auto& th : threads) {
+        th.join();
+    }
+    EXPECT_FALSE(ctx.has_executor());
+}
+
 #else // !CONTAINER_HAS_COROUTINES
 
 TEST(ThreadPoolExecutorTest, CoroutinesNotAvailable) {
