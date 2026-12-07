@@ -35,10 +35,13 @@
 
 #include <algorithm>
 #include <atomic>
+#include <condition_variable>
 #include <fstream>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <optional>
+#include <queue>
 #include <span>
 #include <string>
 #include <thread>
@@ -81,7 +84,93 @@ namespace kcenon::container::async
         };
 
         /**
-         * @brief Awaitable that runs work in a separate thread
+         * @brief Bounded shared worker pool for coroutine async operations.
+         *
+         * Replaces unbounded per-operation detached std::thread spawning to
+         * prevent thread exhaustion and shutdown races while guaranteeing
+         * orderly join on process exit.
+         */
+        class default_async_worker_pool
+        {
+        public:
+            static default_async_worker_pool& instance()
+            {
+                static default_async_worker_pool pool;
+                return pool;
+            }
+
+            void enqueue(std::function<void()> task)
+            {
+                {
+                    std::lock_guard<std::mutex> lock(mutex_);
+                    if (stopping_)
+                    {
+                        return;
+                    }
+                    queue_.push(std::move(task));
+                }
+                cv_.notify_one();
+            }
+
+        private:
+            default_async_worker_pool()
+            {
+                const unsigned int hw = std::thread::hardware_concurrency();
+                const std::size_t num_workers = std::clamp<std::size_t>(
+                    hw == 0 ? 4 : hw, 2, 8);
+                workers_.reserve(num_workers);
+                for (std::size_t i = 0; i < num_workers; ++i)
+                {
+                    workers_.emplace_back([this]() { worker_loop(); });
+                }
+            }
+
+            ~default_async_worker_pool()
+            {
+                {
+                    std::lock_guard<std::mutex> lock(mutex_);
+                    stopping_ = true;
+                }
+                cv_.notify_all();
+                for (auto& worker : workers_)
+                {
+                    if (worker.joinable())
+                    {
+                        worker.join();
+                    }
+                }
+            }
+
+            void worker_loop()
+            {
+                while (true)
+                {
+                    std::function<void()> task;
+                    {
+                        std::unique_lock<std::mutex> lock(mutex_);
+                        cv_.wait(lock, [this]() {
+                            return stopping_ || !queue_.empty();
+                        });
+                        if (stopping_ && queue_.empty())
+                        {
+                            return;
+                        }
+                        task = std::move(queue_.front());
+                        queue_.pop();
+                    }
+                    task();
+                }
+            }
+
+            std::mutex mutex_;
+            std::condition_variable cv_;
+            std::queue<std::function<void()>> queue_;
+            std::vector<std::thread> workers_;
+            bool stopping_{false};
+        };
+
+        /**
+         * @brief Awaitable that runs work on the shared async worker pool
          *
          * Uses shared_ptr to manage state, ensuring the worker thread
          * can safely access state even if the awaitable is moved.
@@ -107,19 +196,20 @@ namespace kcenon::container::async
 
             void await_suspend(std::coroutine_handle<> handle)
             {
-                // Copy shared_ptr for thread to ensure state lifetime
+                // Copy shared_ptr for worker to ensure state lifetime
                 auto state = state_;
-                std::thread([state, handle]() mutable {
-                    try {
-                        state->result_.emplace(state->work_());
-                    } catch (...) {
-                        state->exception_ = std::current_exception();
-                    }
-                    // Release barrier ensures all writes above are visible
-                    // to the thread that reads with acquire semantics
-                    state->ready_.store(true, std::memory_order_release);
-                    handle.resume();
-                }).detach();
+                default_async_worker_pool::instance().enqueue(
+                    [state = std::move(state), handle]() mutable {
+                        try {
+                            state->result_.emplace(state->work_());
+                        } catch (...) {
+                            state->exception_ = std::current_exception();
+                        }
+                        // Release barrier ensures all writes above are visible
+                        // to the thread that reads with acquire semantics
+                        state->ready_.store(true, std::memory_order_release);
+                        handle.resume();
+                    });
             }
 
             T await_resume()

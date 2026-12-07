@@ -61,14 +61,14 @@ namespace kcenon::container
          * @param other The rcu_value to copy from
          */
         rcu_value(const rcu_value& other)
-            : current_(std::atomic_load_explicit(&other.current_, std::memory_order_acquire)) {}
+            : current_(other.load_current()) {}
 
         /**
          * @brief Move constructor
          * @param other The rcu_value to move from
          */
         rcu_value(rcu_value&& other) noexcept
-            : current_(std::atomic_load_explicit(&other.current_, std::memory_order_acquire)) {}
+            : current_(other.load_current()) {}
 
         /**
          * @brief Copy assignment operator
@@ -77,8 +77,7 @@ namespace kcenon::container
          */
         rcu_value& operator=(const rcu_value& other) {
             if (this != &other) {
-                auto new_ptr = std::atomic_load_explicit(&other.current_, std::memory_order_acquire);
-                std::atomic_store_explicit(&current_, new_ptr, std::memory_order_release);
+                store_current(other.load_current());
             }
             return *this;
         }
@@ -90,8 +89,7 @@ namespace kcenon::container
          */
         rcu_value& operator=(rcu_value&& other) noexcept {
             if (this != &other) {
-                auto new_ptr = std::atomic_load_explicit(&other.current_, std::memory_order_acquire);
-                std::atomic_store_explicit(&current_, new_ptr, std::memory_order_release);
+                store_current(other.load_current());
             }
             return *this;
         }
@@ -113,7 +111,7 @@ namespace kcenon::container
          * Thread safety: Safe to call concurrently with any other operation
          */
         [[nodiscard]] std::shared_ptr<const T> read() const noexcept {
-            return std::atomic_load_explicit(&current_, std::memory_order_acquire);
+            return load_current();
         }
 
         /**
@@ -128,7 +126,7 @@ namespace kcenon::container
          */
         void update(T new_value) {
             auto new_ptr = std::make_shared<const T>(std::move(new_value));
-            std::atomic_store_explicit(&current_, new_ptr, std::memory_order_release);
+            store_current(std::move(new_ptr));
             update_count_.fetch_add(1, std::memory_order_relaxed);
         }
 
@@ -148,13 +146,7 @@ namespace kcenon::container
         bool compare_and_update(const std::shared_ptr<const T>& expected, T new_value) {
             auto new_ptr = std::make_shared<const T>(std::move(new_value));
             auto expected_copy = expected;
-            bool success = std::atomic_compare_exchange_strong_explicit(
-                &current_,
-                &expected_copy,
-                new_ptr,
-                std::memory_order_acq_rel,
-                std::memory_order_acquire
-            );
+            bool success = cas_current(expected_copy, std::move(new_ptr));
             if (success) {
                 update_count_.fetch_add(1, std::memory_order_relaxed);
             }
@@ -174,11 +166,50 @@ namespace kcenon::container
          * @return true if a value is stored, false if null
          */
         [[nodiscard]] bool has_value() const noexcept {
-            return std::atomic_load_explicit(&current_, std::memory_order_acquire) != nullptr;
+            return load_current() != nullptr;
         }
 
     private:
+        [[nodiscard]] std::shared_ptr<const T> load_current() const noexcept {
+#if defined(__cpp_lib_atomic_shared_ptr) && __cpp_lib_atomic_shared_ptr >= 201711L
+            return current_.load(std::memory_order_acquire);
+#else
+            return std::atomic_load_explicit(&current_, std::memory_order_acquire);
+#endif
+        }
+
+        void store_current(std::shared_ptr<const T> new_ptr) noexcept {
+#if defined(__cpp_lib_atomic_shared_ptr) && __cpp_lib_atomic_shared_ptr >= 201711L
+            current_.store(std::move(new_ptr), std::memory_order_release);
+#else
+            std::atomic_store_explicit(&current_, std::move(new_ptr), std::memory_order_release);
+#endif
+        }
+
+        bool cas_current(std::shared_ptr<const T>& expected, std::shared_ptr<const T> desired) noexcept {
+#if defined(__cpp_lib_atomic_shared_ptr) && __cpp_lib_atomic_shared_ptr >= 201711L
+            return current_.compare_exchange_strong(
+                expected,
+                std::move(desired),
+                std::memory_order_acq_rel,
+                std::memory_order_acquire
+            );
+#else
+            return std::atomic_compare_exchange_strong_explicit(
+                &current_,
+                &expected,
+                std::move(desired),
+                std::memory_order_acq_rel,
+                std::memory_order_acquire
+            );
+#endif
+        }
+
+#if defined(__cpp_lib_atomic_shared_ptr) && __cpp_lib_atomic_shared_ptr >= 201711L
+        std::atomic<std::shared_ptr<const T>> current_;
+#else
         std::shared_ptr<const T> current_;
+#endif
         std::atomic<size_t> update_count_{0};
     };
 
