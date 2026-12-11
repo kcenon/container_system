@@ -38,12 +38,12 @@ jobs:
 
     steps:
     - name: Checkout code
-      uses: actions/checkout@v6
+      uses: actions/checkout@v7
       with:
         fetch-depth: 0  # Full history for comparison
 
     - name: Checkout common_system (optional dependency)
-      uses: actions/checkout@v6
+      uses: actions/checkout@v7
       continue-on-error: true
       with:
         repository: kcenon/common_system
