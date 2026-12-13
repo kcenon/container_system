@@ -2,7 +2,7 @@
 [![Code Coverage](https://github.com/kcenon/container_system/actions/workflows/coverage.yml/badge.svg)](https://github.com/kcenon/container_system/actions/workflows/coverage.yml)
 [![codecov](https://codecov.io/gh/kcenon/container_system/branch/main/graph/badge.svg)](https://codecov.io/gh/kcenon/container_system)
 [![Static Analysis](https://github.com/kcenon/container_system/actions/workflows/static-analysis.yml/badge.svg)](https://github.com/kcenon/container_system/actions/workflows/static-analysis.yml)
-[![Security Scan](https://github.com/kcenon/container_system/actions/workflows/dependency-security-scan.yml/badge.svg)](https://github.com/kcenon/container_system/actions/workflows/dependency-security-scan.yml)
+[![Security Scan](https://github.com/kcenon/container_system/actions/workflows/osv-scanner.yml/badge.svg)](https://github.com/kcenon/container_system/actions/workflows/osv-scanner.yml)
 [![Documentation](https://github.com/kcenon/container_system/actions/workflows/build-Doxygen.yaml/badge.svg)](https://github.com/kcenon/container_system/actions/workflows/build-Doxygen.yaml)
 [![License](https://img.shields.io/github/license/kcenon/container_system)](https://github.com/kcenon/container_system/blob/main/LICENSE)
 
@@ -35,7 +35,7 @@ The Container System is a high-performance C++20 type-safe container framework d
 **Key Highlights**:
 - **Type Safety**: Strongly-typed value system with compile-time checks
 - **High Performance**: SIMD-accelerated operations (1.8M serializations/sec, 25M SIMD ops/sec)
-- **Well-Tested**: Perfect RAII score (20/20), zero data races, comprehensive testing
+- **Well-Tested**: Comprehensive unit, sanitizer, and fuzzing test coverage
 - **Cross-Platform**: Native support for Linux, macOS, Windows with optimized build scripts
 - **Multiple Formats**: Binary, JSON, XML, MessagePack serialization with automatic format detection
 
@@ -109,7 +109,7 @@ target_link_libraries(your_target PRIVATE container_system::container)
 ### Basic Usage Example
 
 ```cpp
-#include <container/container.h>  // Canonical include path
+#include <kcenon/container/container.h>  // Canonical include path
 
 using namespace container_module;
 
@@ -286,13 +286,13 @@ cmake --build build
 - **25M ops/sec**: Numeric array processing throughput
 
 ### Thread Safety
-- **Lock-free reads**: Concurrent read operations without synchronization
+- **Synchronized reads**: Reads are guarded by an internal `shared_mutex`, so concurrent readers are safe without external locking; use `thread_safe_container` for concurrent writers.
 - **Thread-safe wrapper**: Optional `thread_safe_container` for writes
 - **Linear scaling**: 7.5x throughput with 8 threads
 - **Zero data races**: ThreadSanitizer validated
 
 ### Production Quality
-- **Perfect RAII**: 20/20 score (Grade A+), highest in ecosystem
+- **RAII Resource Management**: Deterministic ownership and automatic cleanup across containers and values
 - **Zero memory leaks**: AddressSanitizer clean
 - **Zero data races**: ThreadSanitizer validated
 - **123+ tests**: Comprehensive test coverage
@@ -555,7 +555,7 @@ include(FetchContent)
 FetchContent_Declare(
     container_system
     GIT_REPOSITORY https://github.com/kcenon/container_system.git
-    GIT_TAG v0.1.0  # Pin to a specific release tag; do NOT use main
+    GIT_TAG v1.0.0  # Pin to a specific release tag; do NOT use main
 )
 FetchContent_MakeAvailable(container_system)
 
@@ -581,7 +581,7 @@ include(FetchContent)
 FetchContent_Declare(
     container_system
     GIT_REPOSITORY https://github.com/kcenon/container_system.git
-    GIT_TAG v0.1.0  # Pin to a specific release tag; do NOT use main
+    GIT_TAG v1.0.0  # Pin to a specific release tag; do NOT use main
 )
 
 # common_system will be fetched automatically via UnifiedDependencies.cmake
@@ -619,7 +619,7 @@ FetchContent_MakeAvailable(container_system)
 
 ### Concurrent Read Operations
 
-**Guarantee**: Thread-safe without synchronization
+**Guarantee**: Reads are guarded by an internal `shared_mutex`, so concurrent readers are safe without external locking; use `thread_safe_container` for concurrent writers.
 
 ```cpp
 // Multiple threads can safely read
@@ -657,31 +657,9 @@ for (int i = 0; i < 4; ++i) {
 
 ## Error Handling
 
-### Hybrid Adapter Pattern
+### Result&lt;T&gt; Error Handling
 
-- **Internal operations**: C++ exceptions for performance
-- **External API**: Result&lt;T&gt; for type safety
-
-```cpp
-#include <container/integration/common_result_adapter.h>
-using namespace container::adapters;
-
-// Serialization with Result<T>
-auto result = serialization_result_adapter::serialize(*container);
-if (!result) {
-    std::cerr << "Error: " << result.error().message << "\n";
-    return -1;
-}
-auto data = result.value();
-
-// Container operations with Result<T>
-auto get_result = container_result_adapter::get_value<double>(container, "price");
-if (!get_result) {
-    std::cerr << "Error: " << get_result.error().message << "\n";
-}
-```
-
-**Error Codes**: -400 to -499 (centralized in common_system)
+When built with `common_system` integration, container operations expose `Result<T>` error handling via `core/container/result_integration.h` (error codes `-400` to `-499` in `common_system`). See `tests/result_api_tests.cpp` for verified usage examples.
 
 ## API Stability
 
@@ -727,18 +705,18 @@ For migration from 0.x, see [docs/guides/MIGRATION.md](docs/guides/MIGRATION.md)
 The canonical include path for container_system is:
 
 ```cpp
-#include <container/container.h>
+#include <kcenon/container/container.h>
 ```
 
 ### Available Headers
 
 | Header | Purpose |
 |--------|---------|
-| `<container/container.h>` | Main entry point - includes all core functionality |
+| `<kcenon/container/container.h>` | Main entry point - includes all core functionality |
 | `<container/core/container.h>` | Core container implementation |
 | `<container/core/value_types.h>` | Value type definitions |
 | `<container/internal/thread_safe_container.h>` | Thread-safe container wrapper |
-| `<container/integration/common_result_adapter.h>` | Result-based error handling adapter |
+| `<core/container/result_integration.h>` | Result-based error handling integration (when built with `common_system`) |
 
 ## Contributing
 
@@ -761,7 +739,6 @@ We welcome contributions! Please see our [Contributing Guide](docs/contributing/
 
 ## Support & Contributing
 
-- 💬 [GitHub Discussions](https://github.com/kcenon/container_system/discussions)
 - 🐛 [Issue Tracker](https://github.com/kcenon/container_system/issues)
 - 🤝 [Contributing Guide](docs/contributing/CONTRIBUTING.md)
 - 📧 Email: kcenon@naver.com
