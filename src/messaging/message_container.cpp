@@ -206,12 +206,15 @@ std::unique_ptr<message_container> message_container::deserialize_binary(const s
                          | (static_cast<uint32_t>(binary_data[2]) << 16)
                          | (static_cast<uint32_t>(binary_data[3]) << 24);
 
-    if (binary_data.size() < 4 + header_size) {
+    const size_t header_size_sz = static_cast<size_t>(header_size);
+    if (header_size_sz > binary_data.size() - 4) {
         throw std::runtime_error("Binary data too small to contain header");
     }
 
     // Read header data
-    std::string header_json(binary_data.begin() + 4, binary_data.begin() + 4 + header_size);
+    std::string header_json(
+        binary_data.begin() + 4,
+        binary_data.begin() + static_cast<std::ptrdiff_t>(4 + header_size_sz));
 
     auto container = std::make_unique<message_container>();
 
@@ -230,9 +233,10 @@ std::unique_ptr<message_container> message_container::deserialize_binary(const s
 
     // Read payload data and deserialize it in place into payload_
     // (value_store is non-copyable/non-movable, so an in-place loader is required)
-    if (binary_data.size() > 4 + header_size) {
-        std::vector<uint8_t> payload_data(binary_data.begin() + 4 + header_size,
-                                          binary_data.end());
+    if (binary_data.size() - 4 > header_size_sz) {
+        std::vector<uint8_t> payload_data(
+            binary_data.begin() + static_cast<std::ptrdiff_t>(4 + header_size_sz),
+            binary_data.end());
         value_store::deserialize_binary_into(container->payload_, payload_data);
     }
 
