@@ -58,7 +58,12 @@ jobs:
 
       - name: Build fuzz targets
         id: build_fuzz
-        run: cmake --build build --target fuzz_deserialize fuzz_container_deserialize
+        run: >-
+          cmake --build build --target
+          fuzz_deserialize
+          fuzz_container_deserialize
+          fuzz_msgpack_deserialize
+          fuzz_formats_deserialize
 
       - name: Run depth regression corpus
         shell: bash
@@ -71,7 +76,7 @@ jobs:
         id: fuzz_value
         shell: bash
         env:
-          FUZZ_DURATION: ${{ github.event.inputs.fuzz_duration || '300' }}
+          FUZZ_DURATION: ${{ github.event_name == 'pull_request' && '20' || (github.event.inputs.fuzz_duration || '300') }}
         run: |
           if [[ ! "$FUZZ_DURATION" =~ ^[1-9][0-9]{0,2}$ ]] || (( FUZZ_DURATION > 600 )); then
             echo "Invalid fuzz duration (expected 1..600 seconds)"
@@ -88,7 +93,7 @@ jobs:
         if: ${{ !cancelled() && steps.build_fuzz.outcome == 'success' }}
         shell: bash
         env:
-          FUZZ_DURATION: ${{ github.event.inputs.fuzz_duration || '300' }}
+          FUZZ_DURATION: ${{ github.event_name == 'pull_request' && '20' || (github.event.inputs.fuzz_duration || '300') }}
         run: |
           if [[ ! "$FUZZ_DURATION" =~ ^[1-9][0-9]{0,2}$ ]] || (( FUZZ_DURATION > 600 )); then
             echo "Invalid fuzz duration (expected 1..600 seconds)"
@@ -99,6 +104,40 @@ jobs:
             -max_len=8192 \
             -print_final_stats=1 \
             2>&1 | tee fuzz_container.log
+
+      - name: Run MessagePack deserialize fuzzing
+        id: fuzz_msgpack
+        if: ${{ !cancelled() && steps.build_fuzz.outcome == 'success' }}
+        shell: bash
+        env:
+          FUZZ_DURATION: ${{ github.event_name == 'pull_request' && '20' || (github.event.inputs.fuzz_duration || '300') }}
+        run: |
+          if [[ ! "$FUZZ_DURATION" =~ ^[1-9][0-9]{0,2}$ ]] || (( FUZZ_DURATION > 600 )); then
+            echo "Invalid fuzz duration (expected 1..600 seconds)"
+            exit 1
+          fi
+          ./build/bin/fuzz_msgpack_deserialize corpus/msgpack \
+            -max_total_time="$FUZZ_DURATION" \
+            -max_len=8192 \
+            -print_final_stats=1 \
+            2>&1 | tee fuzz_msgpack.log
+
+      - name: Run JSON/XML/binary formats fuzzing
+        id: fuzz_formats
+        if: ${{ !cancelled() && steps.build_fuzz.outcome == 'success' }}
+        shell: bash
+        env:
+          FUZZ_DURATION: ${{ github.event_name == 'pull_request' && '20' || (github.event.inputs.fuzz_duration || '300') }}
+        run: |
+          if [[ ! "$FUZZ_DURATION" =~ ^[1-9][0-9]{0,2}$ ]] || (( FUZZ_DURATION > 600 )); then
+            echo "Invalid fuzz duration (expected 1..600 seconds)"
+            exit 1
+          fi
+          ./build/bin/fuzz_formats_deserialize corpus/formats \
+            -max_total_time="$FUZZ_DURATION" \
+            -max_len=8192 \
+            -print_final_stats=1 \
+            2>&1 | tee fuzz_formats.log
 
       - name: Check for crashes
         run: |

@@ -189,12 +189,36 @@ def generate_depth_corpus(output_dir: Path):
         (output_dir / f"nested_arrays_{depth}").write_bytes(prefix * depth + leaf)
 
 
+def generate_msgpack_corpus(output_dir: Path):
+    """Generate seed corpus for MessagePack deserialization."""
+    output_dir.mkdir(parents=True, exist_ok=True)
+    (output_dir / "empty").write_bytes(b"")
+    (output_dir / "nil").write_bytes(b"\xc0")
+    (output_dir / "fixmap_kv").write_bytes(b"\x81\xa3key\xa5value")
+    (output_dir / "fixarray_ints").write_bytes(b"\x93\x01\x02\x03")
+    (output_dir / "truncated_str32").write_bytes(b"\xdb\xff\xff\xff\xffabc")
+
+
+def generate_formats_corpus(output_dir: Path):
+    """Generate seed corpus for JSON, XML, and binary container deserialization."""
+    output_dir.mkdir(parents=True, exist_ok=True)
+    (output_dir / "json_simple").write_bytes(b'{"key":"value","count":42,"ok":true}')
+    (output_dir / "json_nested").write_bytes(b'{"a":{"b":[1,2,3]},"n":null}')
+    (output_dir / "xml_simple").write_bytes(
+        b'<?xml version="1.0"?><container><value name="k" type="string">v</value></container>'
+    )
+    (output_dir / "binary_header").write_bytes(b"@header{{[1,test];[2,value];}};@data{{}};")
+    (output_dir / "empty").write_bytes(b"")
+
+
 def main():
     base_dir = Path("corpus")
 
     generate_value_corpus(base_dir / "deserialize")
     generate_container_corpus(base_dir / "container")
     generate_depth_corpus(base_dir / "depth")
+    generate_msgpack_corpus(base_dir / "msgpack")
+    generate_formats_corpus(base_dir / "formats")
 
     print("\nCorpus generation complete!")
     print(f"Total files: {sum(1 for _ in base_dir.rglob('*') if _.is_file())}")
