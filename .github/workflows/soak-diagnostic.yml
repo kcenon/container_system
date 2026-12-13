@@ -32,7 +32,7 @@ jobs:
   soak-diagnostic:
     uses: kcenon/common_system/.github/workflows/reusable-soak.yml@main
     with:
-      apt-packages: 'cmake ninja-build clang libgtest-dev nlohmann-json3-dev'
+      apt-packages: 'cmake ninja-build clang libgtest-dev'
       setup-cmd: '[ -d "common_system" ] || git clone --depth 1 https://github.com/kcenon/common_system.git common_system'
       build-cmd: >-
         cmake -S . -B build-soak -G Ninja
