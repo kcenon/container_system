@@ -23,12 +23,12 @@ jobs:
 
     steps:
     - name: Checkout code
-      uses: actions/checkout@v6
+      uses: actions/checkout@v7
       with:
         submodules: recursive
 
     - name: Checkout common_system
-      uses: actions/checkout@v6
+      uses: actions/checkout@v7
       with:
         repository: kcenon/common_system
         path: common_system
@@ -50,7 +50,7 @@ jobs:
         extra-cache-key: 'container-grpc'
 
     - name: Cache vcpkg installed
-      uses: actions/cache@v5
+      uses: actions/cache@v6
       id: vcpkg-installed
       with:
         path: ${{ github.workspace }}/vcpkg_installed
