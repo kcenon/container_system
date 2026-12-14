@@ -8,6 +8,8 @@
 
 # Container System
 
+**Status: active** | **최신 공개 릴리스:** [v1.0.0](https://github.com/kcenon/container_system/releases/tag/v1.0.0)
+
 > **Language:** [English](README.md) | **한국어**
 
 메시징 시스템과 범용 애플리케이션을 위한 고성능 C++20 타입 안전 컨테이너 프레임워크입니다.
@@ -283,22 +285,78 @@ auto json = container->serialize(serialization_format::json);
 
 ## 생태계 통합
 
-### 의존성 계층
+### 생태계 의존성 맵
 
-```
-common_system (Tier 0) [필수]
-container_system (Tier 1) <-- 이 프로젝트
-  -> 사용처: network_system, database_system, pacs_system
+실선 화살표 = 필수 생태계 의존성; 점선 화살표 = 선택적 또는 통합 모드 의존성.
+
+```mermaid
+graph TD
+    common["Tier 0: common_system"]
+    thread["Tier 1: thread_system"]
+    container["Tier 1: container_system"]
+    logger["Tier 2: logger_system"]
+    monitoring["Tier 3: monitoring_system"]
+    database["Tier 3: database_system"]
+    network["Tier 4: network_system (Zero-Asio)"]
+    messaging["Tier 5: messaging_system (experimental)"]
+    file_trans["Tier 5: file_trans_system"]
+    pacs["Tier 5: pacs_system"]
+    bridge["Tier 6: pacs_bridge"]
+    viewer["Tier 6: dicom_viewer"]
+
+    thread --> common
+    container --> common
+    logger --> common
+    logger -.-> thread
+    monitoring --> common
+    monitoring --> thread
+    monitoring -.-> logger
+    monitoring -.-> network
+    database --> common
+    database -.-> thread
+    database -.-> container
+    database -.-> logger
+    database -.-> monitoring
+    network --> common
+    network --> thread
+    messaging --> common
+    messaging --> thread
+    messaging --> container
+    messaging -.-> network
+    messaging -.-> logger
+    messaging -.-> monitoring
+    messaging -.-> database
+    file_trans --> common
+    file_trans --> thread
+    file_trans --> container
+    file_trans --> network
+    file_trans -.-> logger
+    pacs --> common
+    pacs --> thread
+    pacs --> container
+    pacs --> logger
+    pacs --> network
+    pacs -.-> database
+    pacs -.-> monitoring
+    bridge -.-> pacs
+    bridge -.-> messaging
+    bridge -.-> network
+    viewer --> pacs
 ```
 
 ### 통합 프로젝트
 
-| 프로젝트 | container_system 역할 |
-|----------|----------------------|
-| [common_system](https://github.com/kcenon/common_system) | 필수 의존성 |
-| [network_system](https://github.com/kcenon/network_system) | 데이터 교환 포맷 |
-| [database_system](https://github.com/kcenon/database_system) | 데이터 직렬화 |
-| [pacs_system](https://github.com/kcenon/pacs_system) | DICOM 직렬화 |
+| 프로젝트 | 관계 | container_system 역할 |
+|----------|------|----------------------|
+| [common_system](https://github.com/kcenon/common_system) | 필수 의존성 | `Result<T>` 오류 처리 및 공통 인터페이스 |
+| [database_system](https://github.com/kcenon/database_system) | 선택적 소비자 | 직렬화된 레코드 및 컨테이너 값 |
+| [messaging_system](https://github.com/kcenon/messaging_system) | 필수 소비자 | 구조화된 메시지 페이로드 및 직렬화 |
+| [file_trans_system](https://github.com/kcenon/file_trans_system) | 필수 소비자 | 청크 메타데이터 및 전송 프로토콜 컨테이너 |
+| [pacs_system](https://github.com/kcenon/pacs_system) | 필수 소비자 | DICOM 데이터셋 컨테이너 및 직렬화 |
+| [pacs_bridge](https://github.com/kcenon/pacs_bridge) | 통합 모드 소비자 | HL7/FHIR 및 PACS 페이로드 컨테이너 |
+| [dicom_viewer](https://github.com/kcenon/dicom_viewer) | 전이 소비자 (`pacs_system`) | `pacs_system`을 통한 DICOM 데이터 컨테이너 |
+
+🌐 **[생태계 통합 문서 →](docs/ECOSYSTEM.md)** | **[kcenon 생태계 개요 →](https://github.com/kcenon/common_system/blob/main/docs/ECOSYSTEM_OVERVIEW.md)**
 
 ### 플랫폼 지원
 
