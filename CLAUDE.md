@@ -11,18 +11,19 @@ message construction.
 
 ```
 include/kcenon/container/
-  core/           - value_types (16 types), value_store, container_schema
-  core/serializers/ - binary, json, xml, msgpack serializers + serializer_factory
+  *.h             - container, value_types (16 types), value_store, schema,
+                    policy_container, simd_batch, error_codes, metrics
+  serializers/    - binary, json, xml, msgpack serializers + serializer_factory
   internal/       - value, variant_value_factory, memory_pool, pool_allocator,
                     thread_safe_container, simd_processor, rcu_value, epoch_manager
   internal/async/ - C++20 coroutine support (task, generator, async_container)
   messaging/      - message_container (domain-specific)
   integration/    - messaging_integration
-  utilities/      - String conversion, core utilities
+  optimizations/  - fast_parser and SIMD helpers
 ```
 
 Key abstractions:
-- `value_container` / `message_buffer` — Primary serializable container (same class, `message_buffer` preferred since v2.0.0)
+- `value_container` / `message_buffer` — Primary serializable container (`message_buffer` is a domain alias)
 - `value_types` enum — 16 types (null, bool, short/ushort, int/uint, long/ulong, llong/ullong, float, double, string, bytes, container, array)
 - `serializer_strategy` — Abstract interface (Strategy pattern) with 4 implementations
 - `thread_safe_container` — Synchronized write wrapper with RCU-based lock-free reads
@@ -70,7 +71,7 @@ sanitizers, benchmarks, fuzzing, CVE scan, SBOM.
 ```
 common_system (Tier 0) [required]
 container_system (Tier 1) <-- this project
-  -> used by: network_system, database_system, pacs_system
+  -> used by: messaging_system, file_trans_system, pacs_system, database_system (optional)
 ```
 
 Used as the data exchange format across the entire ecosystem.
@@ -87,6 +88,6 @@ Used as the data exchange format across the entire ecosystem.
 - C++20 required (GCC 11+, Clang 14+, Apple Clang 14+, MSVC 2022+)
 - C++20 modules experimental (CMake 3.28+, Clang 16+/GCC 14+)
 - gRPC module isolated: separate build via `cmake -S grpc -B build-grpc`
-- Legacy API disabled by default since v0.2.0
+- Legacy API was removed in v1.0.0 (`CONTAINER_LEGACY_API` removed in #516)
 - SIMD performance varies by platform (NEON on ARM64, AVX2 on x86_64)
 - UWP/Xbox unsupported
