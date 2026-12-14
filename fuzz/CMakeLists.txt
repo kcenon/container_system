@@ -12,6 +12,12 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
         set(FUZZ_COMPILE_FLAGS "-fsanitize=fuzzer,address,undefined -fno-omit-frame-pointer")
         set(FUZZ_LINK_FLAGS "-fsanitize=fuzzer,address,undefined")
 
+        # Instrument the parser implementation, not only the thin harnesses.
+        # Keep libFuzzer's main confined to the two fuzz executables.
+        target_compile_options(container_system PRIVATE
+            -fsanitize=fuzzer-no-link,address,undefined -fno-omit-frame-pointer)
+        target_link_options(container_system INTERFACE -fsanitize=address,undefined)
+
         # Fuzz target for value deserialization
         # Note: ${CMAKE_SOURCE_DIR}/internal was removed in the source migration
         # (issue #533). Internal headers now ship under include/kcenon/container/internal/
@@ -37,9 +43,33 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
             LINK_FLAGS "${FUZZ_LINK_FLAGS}"
         )
 
+        # Fuzz target for MessagePack deserialization
+        add_executable(fuzz_msgpack_deserialize fuzz_msgpack_deserialize.cpp)
+        target_link_libraries(fuzz_msgpack_deserialize PRIVATE container_system)
+        target_include_directories(fuzz_msgpack_deserialize PRIVATE
+            ${CMAKE_SOURCE_DIR}
+        )
+        set_target_properties(fuzz_msgpack_deserialize PROPERTIES
+            COMPILE_FLAGS "${FUZZ_COMPILE_FLAGS}"
+            LINK_FLAGS "${FUZZ_LINK_FLAGS}"
+        )
+
+        # Fuzz target for JSON, XML, binary, and auto-detect deserialization
+        add_executable(fuzz_formats_deserialize fuzz_formats_deserialize.cpp)
+        target_link_libraries(fuzz_formats_deserialize PRIVATE container_system)
+        target_include_directories(fuzz_formats_deserialize PRIVATE
+            ${CMAKE_SOURCE_DIR}
+        )
+        set_target_properties(fuzz_formats_deserialize PROPERTIES
+            COMPILE_FLAGS "${FUZZ_COMPILE_FLAGS}"
+            LINK_FLAGS "${FUZZ_LINK_FLAGS}"
+        )
+
         # Create corpus directories
         file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/corpus/deserialize)
         file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/corpus/container)
+        file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/corpus/msgpack)
+        file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/corpus/formats)
 
         # Copy seed corpus if it exists
         if(EXISTS ${CMAKE_SOURCE_DIR}/fuzz/corpus)
