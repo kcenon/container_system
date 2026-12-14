@@ -8,6 +8,8 @@
 
 # Container System
 
+**Status: active** | **Latest published release:** [v1.0.0](https://github.com/kcenon/container_system/releases/tag/v1.0.0)
+
 > **Language:** **English** | [한국어](README.kr.md)
 
 ## Table of Contents
@@ -85,7 +87,7 @@ container_system (Data Serialization)
        │
        │ used by
        ▼
-messaging_system, network_system, database_system
+messaging_system, file_trans_system, pacs_system, database_system (optional)
 ```
 
 - **common_system**: Provides foundational infrastructure (DI, logging, error handling, interfaces)
@@ -342,12 +344,12 @@ cmake --build build
        ┌─────────────────────┼─────────────────────┐
        │                     │                     │
        ▼                     ▼                     ▼
-┌──────────────┐    ┌────────────────┐    ┌──────────────┐
-│network_system│    │database_system │    │Other systems │
-└──────────────┘    └────────────────┘    └──────────────┘
+┌────────────────┐  ┌─────────────────┐   ┌──────────────┐
+│messaging_system│  │file_trans_system│   │ pacs_system  │
+└────────────────┘  └─────────────────┘   └──────────────┘
 ```
 
-container_system has **minimal dependencies** - only common_system is required.
+container_system has **minimal dependencies** - only common_system is required (also used optionally by `database_system`, in integrated mode by `pacs_bridge`, and transitively by `dicom_viewer`).
 This makes it ideal as a foundational data layer for the ecosystem.
 
 **Integration Benefits**:
@@ -454,25 +456,68 @@ container->add_value(bool_val);
 
 ### Ecosystem Dependency Map
 
+Solid arrows = required ecosystem dependencies; dashed arrows = optional or integration-mode dependencies.
+
 ```mermaid
 graph TD
-    A[common_system] --> B[thread_system]
-    A --> C[container_system]
-    B --> D[logger_system]
-    B --> E[monitoring_system]
-    D --> F[database_system]
-    E --> F
-    F --> G[network_system]
-    G --> H[pacs_system]
+    common["Tier 0: common_system"]
+    thread["Tier 1: thread_system"]
+    container["Tier 1: container_system"]
+    logger["Tier 2: logger_system"]
+    monitoring["Tier 3: monitoring_system"]
+    database["Tier 3: database_system"]
+    network["Tier 4: network_system (Zero-Asio)"]
+    messaging["Tier 5: messaging_system (experimental)"]
+    file_trans["Tier 5: file_trans_system"]
+    pacs["Tier 5: pacs_system"]
+    bridge["Tier 6: pacs_bridge"]
+    viewer["Tier 6: dicom_viewer"]
 
-    style C fill:#f9f,stroke:#333,stroke-width:3px
+    thread --> common
+    container --> common
+    logger --> common
+    logger -.-> thread
+    monitoring --> common
+    monitoring --> thread
+    monitoring -.-> logger
+    monitoring -.-> network
+    database --> common
+    database -.-> thread
+    database -.-> container
+    database -.-> logger
+    database -.-> monitoring
+    network --> common
+    network --> thread
+    messaging --> common
+    messaging --> thread
+    messaging --> container
+    messaging -.-> network
+    messaging -.-> logger
+    messaging -.-> monitoring
+    messaging -.-> database
+    file_trans --> common
+    file_trans --> thread
+    file_trans --> container
+    file_trans --> network
+    file_trans -.-> logger
+    pacs --> common
+    pacs --> thread
+    pacs --> container
+    pacs --> logger
+    pacs --> network
+    pacs -.-> database
+    pacs -.-> monitoring
+    bridge -.-> pacs
+    bridge -.-> messaging
+    bridge -.-> network
+    viewer --> pacs
 ```
 
 > **Ecosystem reference**:
-> [common_system](https://github.com/kcenon/common_system) — Tier 0: Result&lt;T&gt; error handling used throughout
-> [network_system](https://github.com/kcenon/network_system) — Tier 4: Network transport (consumer)
-> [database_system](https://github.com/kcenon/database_system) — Tier 3: Database records (consumer)
-> [pacs_system](https://github.com/kcenon/pacs_system) — Tier 5: DICOM serialization (consumer)
+> - [common_system](https://github.com/kcenon/common_system) — Tier 0: `Result<T>` error handling and shared interfaces (required dependency)
+> - Required consumers: [messaging_system](https://github.com/kcenon/messaging_system), [file_trans_system](https://github.com/kcenon/file_trans_system), [pacs_system](https://github.com/kcenon/pacs_system), [pacs_bridge](https://github.com/kcenon/pacs_bridge) (integrated), [dicom_viewer](https://github.com/kcenon/dicom_viewer) (transitive)
+> - Optional consumer: [database_system](https://github.com/kcenon/database_system)
+> - Full ecosystem documentation: [docs/ECOSYSTEM.md](docs/ECOSYSTEM.md) | [kcenon Ecosystem Overview](https://github.com/kcenon/common_system/blob/main/docs/ECOSYSTEM_OVERVIEW.md)
 
 ### With Messaging System
 ```cpp
@@ -517,7 +562,7 @@ std::string data = container->serialize();
 db.insert_query("INSERT INTO messages (data) VALUES (?)", data);
 ```
 
-🌐 **[Integration Guide →](docs/guides/INTEGRATION.md)**
+🌐 **[Ecosystem Integration →](docs/ECOSYSTEM.md)** | **[Integration Guide →](docs/guides/INTEGRATION.md)** | **[kcenon Ecosystem Overview →](https://github.com/kcenon/common_system/blob/main/docs/ECOSYSTEM_OVERVIEW.md)**
 
 ## Building
 
