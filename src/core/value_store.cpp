@@ -292,7 +292,7 @@ void value_store::deserialize_binary_into(value_store& store,
 
     // Read each key-value pair
     for (uint32_t i = 0; i < count; ++i) {
-        if (offset + sizeof(uint32_t) > binary_data.size()) {
+        if (binary_data.size() - offset < sizeof(uint32_t)) {
             throw std::runtime_error("value_store::deserialize_binary() - truncated data at entry "
                                     + std::to_string(i));
         }
@@ -302,7 +302,8 @@ void value_store::deserialize_binary_into(value_store& store,
         std::memcpy(&key_len, binary_data.data() + offset, sizeof(key_len));
         offset += sizeof(key_len);
 
-        if (offset + key_len + sizeof(uint32_t) > binary_data.size()) {
+        if (key_len > binary_data.size() - offset ||
+            binary_data.size() - offset - key_len < sizeof(uint32_t)) {
             throw std::runtime_error("value_store::deserialize_binary() - truncated key data");
         }
 
@@ -316,7 +317,7 @@ void value_store::deserialize_binary_into(value_store& store,
         std::memcpy(&value_len, binary_data.data() + offset, sizeof(value_len));
         offset += sizeof(value_len);
 
-        if (offset + value_len > binary_data.size()) {
+        if (value_len > binary_data.size() - offset) {
             throw std::runtime_error("value_store::deserialize_binary() - truncated value data");
         }
 
@@ -413,7 +414,7 @@ value_store::deserialize_binary_result(const std::vector<uint8_t>& binary_data) 
         offset += sizeof(count);
 
         for (uint32_t i = 0; i < count; ++i) {
-            if (offset + sizeof(uint32_t) > binary_data.size()) {
+            if (binary_data.size() - offset < sizeof(uint32_t)) {
                 return kcenon::common::Result<std::unique_ptr<value_store>>(
                     kcenon::common::error_info{
                         error_codes::corrupted_data,
@@ -426,7 +427,8 @@ value_store::deserialize_binary_result(const std::vector<uint8_t>& binary_data) 
             std::memcpy(&key_len, binary_data.data() + offset, sizeof(key_len));
             offset += sizeof(key_len);
 
-            if (offset + key_len + sizeof(uint32_t) > binary_data.size()) {
+            if (key_len > binary_data.size() - offset ||
+                binary_data.size() - offset - key_len < sizeof(uint32_t)) {
                 return kcenon::common::Result<std::unique_ptr<value_store>>(
                     kcenon::common::error_info{
                         error_codes::corrupted_data,
@@ -442,7 +444,7 @@ value_store::deserialize_binary_result(const std::vector<uint8_t>& binary_data) 
             std::memcpy(&value_len, binary_data.data() + offset, sizeof(value_len));
             offset += sizeof(value_len);
 
-            if (offset + value_len > binary_data.size()) {
+            if (value_len > binary_data.size() - offset) {
                 return kcenon::common::Result<std::unique_ptr<value_store>>(
                     kcenon::common::error_info{
                         error_codes::corrupted_data,

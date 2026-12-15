@@ -31,7 +31,20 @@ namespace kcenon::container
     class thread_safe_container : public std::enable_shared_from_this<thread_safe_container>
     {
     public:
-        using value_map = std::unordered_map<std::string, value>;
+        struct transparent_string_hash {
+            using is_transparent = void;
+            size_t operator()(std::string_view sv) const noexcept {
+                return std::hash<std::string_view>{}(sv);
+            }
+            size_t operator()(const std::string& s) const noexcept {
+                return std::hash<std::string_view>{}(s);
+            }
+            size_t operator()(const char* s) const noexcept {
+                return std::hash<std::string_view>{}(s);
+            }
+        };
+
+        using value_map = std::unordered_map<std::string, value, transparent_string_hash, std::equal_to<>>;
         using const_iterator = value_map::const_iterator;
         using iterator = value_map::iterator;
 
@@ -81,7 +94,7 @@ namespace kcenon::container
         template<concepts::ValueVariantType T>
         std::optional<T> get_typed(std::string_view key) const {
             std::shared_lock lock(mutex_);
-            auto it = values_.find(std::string(key));
+            auto it = values_.find(key);
             if (it != values_.end()) {
                 return it->second.get<T>();
             }

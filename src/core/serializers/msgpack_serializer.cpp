@@ -4,6 +4,7 @@
 
 #include <kcenon/container/serializers/msgpack_serializer.h>
 #include <kcenon/container/container.h>
+#include <kcenon/container/error_codes.h>
 #include <kcenon/container/msgpack.h>
 
 namespace kcenon::container
@@ -211,7 +212,7 @@ msgpack_serializer::serialize(const value_container& container) const noexcept
 	{
 		return kcenon::common::Result<std::vector<uint8_t>>(
 			kcenon::common::error_info{
-				-2,
+				error_codes::memory_allocation_failed,
 				"Memory allocation failed during MessagePack serialization",
 				"msgpack_serializer"});
 	}
@@ -219,7 +220,7 @@ msgpack_serializer::serialize(const value_container& container) const noexcept
 	{
 		return kcenon::common::Result<std::vector<uint8_t>>(
 			kcenon::common::error_info{
-				-1,
+				error_codes::serialization_failed,
 				std::string("MessagePack serialization failed: ") + e.what(),
 				"msgpack_serializer"});
 	}

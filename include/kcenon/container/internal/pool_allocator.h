@@ -19,8 +19,11 @@
 
 #include "memory_pool.h"
 
-#include <cstddef>
+#include <array>
 #include <atomic>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
 #include <new>
 #include <type_traits>
 #include <utility>
@@ -34,6 +37,7 @@ struct pool_size_class {
     static constexpr std::size_t small_threshold = 64;    // <= 64 bytes
     static constexpr std::size_t medium_threshold = 256;  // <= 256 bytes
     static constexpr std::size_t blocks_per_chunk = 1024;
+    static constexpr std::size_t num_shards = 16;         // Process-lifetime shards
 };
 
 /**
@@ -55,10 +59,40 @@ struct pool_allocator_stats {
 /**
  * @brief Thread-local pool manager for value_container allocations
  *
- * Manages two size-class pools (small and medium) with thread-local
- * instances for lock-free allocation on the fast path.
+ * Manages two size-class pools (small and medium) backed by process-lifetime
+ * sharded pools. Every allocation is prefixed with an aligned alloc_header
+ * recording its owning pool (or nullptr for heap allocations), which guarantees:
+ * - Safe cross-thread deallocation (even after the allocating thread exits)
+ * - No leaks when pool allocation falls back to heap
+ * - max_align_t alignment for all returned pointers
  */
 class pool_allocator {
+    struct alignas(std::max_align_t) alloc_header {
+        fixed_block_pool* owner;
+    };
+
+    struct shard_pair {
+        fixed_block_pool small_pool;
+        fixed_block_pool medium_pool;
+
+        shard_pair()
+            : small_pool(sizeof(alloc_header) + pool_size_class::small_threshold,
+                         pool_size_class::blocks_per_chunk)
+            , medium_pool(sizeof(alloc_header) + pool_size_class::medium_threshold,
+                          pool_size_class::blocks_per_chunk)
+        {}
+    };
+
+    static shard_pair& acquire_shard() noexcept {
+        // Process-lifetime shard table prevents UAF if an allocating thread
+        // exits before another thread deallocates memory it allocated.
+        static auto* shards = new std::array<shard_pair, pool_size_class::num_shards>();
+        static std::atomic<std::size_t> next_shard{0};
+        const std::size_t idx =
+            next_shard.fetch_add(1, std::memory_order_relaxed) % pool_size_class::num_shards;
+        return (*shards)[idx];
+    }
+
 public:
     /**
      * @brief Get the singleton instance
@@ -75,55 +109,61 @@ public:
      * @return Pointer to allocated memory, or nullptr on failure
      */
     void* allocate(std::size_t size) noexcept {
-        if (size == 0) {
+        if (size == 0 || size > std::numeric_limits<std::size_t>::max() - sizeof(alloc_header)) {
             return nullptr;
         }
 
 #if CONTAINER_USE_MEMORY_POOL
         try {
             if (size <= pool_size_class::small_threshold) {
-                void* ptr = small_pool_.allocate();
+                void* raw = shard_.small_pool.allocate();
+                auto* header = new (raw) alloc_header{&shard_.small_pool};
                 stats_.pool_hits++;
                 stats_.small_pool_allocs++;
-                return ptr;
+                return reinterpret_cast<std::uint8_t*>(header) + sizeof(alloc_header);
             } else if (size <= pool_size_class::medium_threshold) {
-                void* ptr = medium_pool_.allocate();
+                void* raw = shard_.medium_pool.allocate();
+                auto* header = new (raw) alloc_header{&shard_.medium_pool};
                 stats_.pool_hits++;
                 stats_.medium_pool_allocs++;
-                return ptr;
+                return reinterpret_cast<std::uint8_t*>(header) + sizeof(alloc_header);
             }
         } catch (...) {
             // Pool allocation failed, fall through to heap
         }
 #endif
-        // Large allocation or pool disabled: use heap
+        // Large allocation or pool disabled/fallback: use heap with null owner
+        void* raw = ::operator new(sizeof(alloc_header) + size, std::nothrow);
+        if (!raw) {
+            return nullptr;
+        }
+        auto* header = new (raw) alloc_header{nullptr};
         stats_.pool_misses++;
-        return ::operator new(size, std::nothrow);
+        return reinterpret_cast<std::uint8_t*>(header) + sizeof(alloc_header);
     }
 
     /**
-     * @brief Deallocate memory to the appropriate pool
+     * @brief Deallocate memory to the owning pool or heap
      * @param ptr Pointer to deallocate
-     * @param size Size of the allocation
+     * @param size Size of the allocation (unused; ownership tracked in header)
      */
-    void deallocate(void* ptr, std::size_t size) noexcept {
+    void deallocate(void* ptr, std::size_t /*size*/) noexcept {
         if (!ptr) {
             return;
         }
 
         stats_.deallocations++;
 
-#if CONTAINER_USE_MEMORY_POOL
-        if (size <= pool_size_class::small_threshold) {
-            small_pool_.deallocate(ptr);
-            return;
-        } else if (size <= pool_size_class::medium_threshold) {
-            medium_pool_.deallocate(ptr);
+        auto* raw = reinterpret_cast<std::uint8_t*>(ptr) - sizeof(alloc_header);
+        auto* header = reinterpret_cast<alloc_header*>(raw);
+        fixed_block_pool* owner = header->owner;
+
+        if (owner != nullptr) {
+            owner->deallocate(raw);
             return;
         }
-#endif
-        // Large allocation: use heap
-        ::operator delete(ptr);
+
+        ::operator delete(raw);
     }
 
     /**
@@ -139,7 +179,7 @@ public:
      * @return Small pool statistics
      */
     fixed_block_pool::statistics get_small_pool_stats() const {
-        return small_pool_.get_statistics();
+        return shard_.small_pool.get_statistics();
     }
 
     /**
@@ -147,7 +187,7 @@ public:
      * @return Medium pool statistics
      */
     fixed_block_pool::statistics get_medium_pool_stats() const {
-        return medium_pool_.get_statistics();
+        return shard_.medium_pool.get_statistics();
     }
 
     /**
@@ -159,8 +199,7 @@ public:
 
 private:
     pool_allocator()
-        : small_pool_(pool_size_class::small_threshold, pool_size_class::blocks_per_chunk)
-        , medium_pool_(pool_size_class::medium_threshold, pool_size_class::blocks_per_chunk)
+        : shard_(acquire_shard())
     {}
 
     // Non-copyable, non-movable
@@ -169,8 +208,7 @@ private:
     pool_allocator(pool_allocator&&) = delete;
     pool_allocator& operator=(pool_allocator&&) = delete;
 
-    fixed_block_pool small_pool_;
-    fixed_block_pool medium_pool_;
+    shard_pair& shard_;
     pool_allocator_stats stats_;
 };
 

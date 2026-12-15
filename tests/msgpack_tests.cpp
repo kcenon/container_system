@@ -508,3 +508,19 @@ TEST_F(MsgpackPerformanceTest, RoundTripPreservesData) {
         EXPECT_EQ(std::get<int>(value->data), i * 100) << "Mismatch at key" << i;
     }
 }
+
+TEST(MsgpackDecoderRegressionTest, TruncatedStringAndBinaryRollbackOffset) {
+    // STR32 declaring 0xFFFFFFFF bytes with only 1 trailing byte
+    const std::vector<uint8_t> truncated_str = {0xdb, 0xff, 0xff, 0xff, 0xff, 0x41};
+    msgpack_decoder str_dec(truncated_str);
+    EXPECT_EQ(str_dec.position(), 0U);
+    EXPECT_FALSE(str_dec.read_string().has_value());
+    EXPECT_EQ(str_dec.position(), 0U);
+
+    // BIN32 declaring 0xFFFFFFFF bytes with only 1 trailing byte
+    const std::vector<uint8_t> truncated_bin = {0xc6, 0xff, 0xff, 0xff, 0xff, 0x01};
+    msgpack_decoder bin_dec(truncated_bin);
+    EXPECT_EQ(bin_dec.position(), 0U);
+    EXPECT_FALSE(bin_dec.read_binary().has_value());
+    EXPECT_EQ(bin_dec.position(), 0U);
+}

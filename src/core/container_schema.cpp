@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace kcenon::container
 {
@@ -325,6 +326,13 @@ namespace kcenon::container
 				case value_types::ulong_value:
 					if (auto* p = std::get_if<unsigned long>(&value.data))
 					{
+						if (*p > static_cast<unsigned long>(std::numeric_limits<int64_t>::max()))
+						{
+							errors.push_back(validation_error::out_of_range(
+								field.name, std::numeric_limits<int64_t>::max(),
+								field.min_int.value(), field.max_int.value()));
+							return false;
+						}
 						val = static_cast<int64_t>(*p);
 						has_value = true;
 					}
@@ -339,6 +347,13 @@ namespace kcenon::container
 				case value_types::ullong_value:
 					if (auto* p = std::get_if<unsigned long long>(&value.data))
 					{
+						if (*p > static_cast<unsigned long long>(std::numeric_limits<int64_t>::max()))
+						{
+							errors.push_back(validation_error::out_of_range(
+								field.name, std::numeric_limits<int64_t>::max(),
+								field.min_int.value(), field.max_int.value()));
+							return false;
+						}
 						val = static_cast<int64_t>(*p);
 						has_value = true;
 					}
@@ -383,7 +398,7 @@ namespace kcenon::container
 
 			if (has_value)
 			{
-				if (val < field.min_double.value() || val > field.max_double.value())
+				if (std::isnan(val) || val < field.min_double.value() || val > field.max_double.value())
 				{
 					errors.push_back(validation_error::out_of_range(
 						field.name, val, field.min_double.value(), field.max_double.value()));
