@@ -1394,7 +1394,7 @@ void value_container::clear_validation_errors() noexcept
 					case msgpack_type::array:
 						{
 							auto arr_size = decoder.read_array_header();
-							if (!arr_size)
+							if (!arr_size || *arr_size > decoder.remaining())
 							{
 								return false;
 							}
@@ -1402,34 +1402,44 @@ void value_container::clear_validation_errors() noexcept
 							arr->items.reserve(*arr_size);
 							for (size_t ai = 0; ai < *arr_size; ++ai)
 							{
+								if (decoder.eof())
+								{
+									return false;
+								}
 								auto elem_type = decoder.peek_type();
 								value_variant elem_data = std::monostate{};
 								switch (elem_type)
 								{
 								case msgpack_type::nil:
-									decoder.read_nil();
+									if (!decoder.read_nil()) return false;
 									break;
 								case msgpack_type::boolean:
 									if (auto bv = decoder.read_bool()) elem_data = *bv;
+									else return false;
 									break;
 								case msgpack_type::positive_int:
 								case msgpack_type::negative_int:
 									if (auto nv = decoder.read_int()) elem_data = static_cast<long long>(*nv);
+									else return false;
 									break;
 								case msgpack_type::float32:
 									if (auto fv = decoder.read_float()) elem_data = *fv;
+									else return false;
 									break;
 								case msgpack_type::float64:
 									if (auto dv = decoder.read_double()) elem_data = *dv;
+									else return false;
 									break;
 								case msgpack_type::str:
 									if (auto sv = decoder.read_string()) elem_data = *sv;
+									else return false;
 									break;
 								case msgpack_type::bin:
 									if (auto bv = decoder.read_binary()) elem_data = *bv;
+									else return false;
 									break;
 								default:
-									break;
+									return false;
 								}
 								arr->items.push_back(std::move(elem_data));
 							}

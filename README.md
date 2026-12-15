@@ -2,782 +2,193 @@
 [![Code Coverage](https://github.com/kcenon/container_system/actions/workflows/coverage.yml/badge.svg)](https://github.com/kcenon/container_system/actions/workflows/coverage.yml)
 [![codecov](https://codecov.io/gh/kcenon/container_system/branch/main/graph/badge.svg)](https://codecov.io/gh/kcenon/container_system)
 [![Static Analysis](https://github.com/kcenon/container_system/actions/workflows/static-analysis.yml/badge.svg)](https://github.com/kcenon/container_system/actions/workflows/static-analysis.yml)
-[![Security Scan](https://github.com/kcenon/container_system/actions/workflows/dependency-security-scan.yml/badge.svg)](https://github.com/kcenon/container_system/actions/workflows/dependency-security-scan.yml)
+[![Security Scan](https://github.com/kcenon/container_system/actions/workflows/osv-scanner.yml/badge.svg)](https://github.com/kcenon/container_system/actions/workflows/osv-scanner.yml)
 [![Documentation](https://github.com/kcenon/container_system/actions/workflows/build-Doxygen.yaml/badge.svg)](https://github.com/kcenon/container_system/actions/workflows/build-Doxygen.yaml)
-[![License](https://img.shields.io/github/license/kcenon/container_system)](https://github.com/kcenon/container_system/blob/main/LICENSE)
+[![License](https://img.shields.io/github/license/kcenon/container_system)](LICENSE)
 
 # Container System
 
+**Status: active** | **Latest published release:** [v1.0.0](https://github.com/kcenon/container_system/releases/tag/v1.0.0)
+
 > **Language:** **English** | [한국어](README.kr.md)
-
-## Table of Contents
-
-- [Overview](#overview)
-- [Quick Start](#quick-start)
-- [Core Features](#core-features)
-- [Performance Highlights](#performance-highlights)
-- [Architecture Overview](#architecture-overview)
-- [C++20 Module Support](#c20-module-support)
-- [Documentation](#documentation)
-- [Value Types](#value-types)
-- [Ecosystem Integration](#ecosystem-integration)
-- [Platform Support](#platform-support)
-- [Thread Safety](#thread-safety)
-- [Error Handling](#error-handling)
-- [API Stability](#api-stability)
-- [Contributing](#contributing)
-- [License](#license)
 
 ## Overview
 
-The Container System is a high-performance C++20 type-safe container framework designed for comprehensive data management in messaging systems and general-purpose applications. Built with a modular, interface-based architecture featuring SIMD optimizations and seamless ecosystem integration.
+`container_system` is a C++20 type-safe, serializable data container library in the [kcenon](https://github.com/kcenon) ecosystem. It provides strongly typed key-value storage across 16 value types, pluggable serialization formats (Binary, JSON, XML, MessagePack) with format auto-detection, auto-detected SIMD batch processing (ARM NEON / x86 AVX2), RCU-backed concurrent reads, and C++20 coroutine support.
 
-**Key Highlights**:
-- **Type Safety**: Strongly-typed value system with compile-time checks
-- **High Performance**: SIMD-accelerated operations (1.8M serializations/sec, 25M SIMD ops/sec)
-- **Well-Tested**: Perfect RAII score (20/20), zero data races, comprehensive testing
-- **Cross-Platform**: Native support for Linux, macOS, Windows with optimized build scripts
-- **Multiple Formats**: Binary, JSON, XML, MessagePack serialization with automatic format detection
+Benchmarks and measurement methodology are maintained separately in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
-### Mission
+## Key Features
 
-Making high-performance data serialization **accessible**, **type-safe**, and **efficient** for developers worldwide.
-
-## Purpose and Scope
-
-### What is container_system?
-
-container_system provides **container-specific optimizations** for common_system:
-
-- **fast_parser.h**: High-performance parsing optimizations for serialization formats
-- Dependencies on common_system are managed via CMake FetchContent
-
-container_system is a **high-performance serializable data container library** that provides:
-
-1. **Type-safe key-value storage**: Store and retrieve heterogeneous data with compile-time type safety
-2. **Multiple serialization formats**: Binary, JSON, and XML with automatic format detection
-3. **SIMD-optimized operations**: Hardware-accelerated processing for numeric arrays and batch operations
-4. **Messaging system integration**: Native support for building structured messages for inter-process communication
-
-### When to Use container_system
-
-**Use container_system for:**
-- Building type-safe message payloads for messaging systems
-- High-performance data serialization (1.8M ops/sec)
-- Cross-platform data interchange with format flexibility
-- Applications requiring SIMD-accelerated container operations
-- Systems needing thread-safe concurrent data access
-
-**Use common_system instead for:**
-- General utilities (logging, error handling, configuration management)
-- Dependency injection infrastructure
-- Abstract interfaces and design patterns
-- Cross-cutting concerns (adapters, bootstrap, utilities)
-
-### Relationship with common_system
-
-```
-common_system (Foundation)
-       │
-       │ depends on
-       ▼
-container_system (Data Serialization)
-       │
-       │ used by
-       ▼
-messaging_system, network_system, database_system
-```
-
-- **common_system**: Provides foundational infrastructure (DI, logging, error handling, interfaces)
-- **container_system**: Specializes in high-performance data containers and serialization
-- **Other systems**: Consume container_system for data exchange and storage
+- **16 Value Types** (`include/kcenon/container/value_types.h`): `null_value`, `bool_value`, `short_value`, `ushort_value`, `int_value`, `uint_value`, `long_value`, `ulong_value`, `llong_value`, `ullong_value`, `float_value`, `double_value`, `string_value`, `bytes_value`, `container_value`, `array_value`.
+- **Multiple Serialization Formats**: Binary, JSON, XML, and MessagePack via `value_container::serialize()`, `serialize_string()`, `deserialize()`, and `detect_format()`, with bounded deserialization depth (`#574`).
+- **Unified `Result<T>` Error Handling**: Integrates with `kcenon::common::Result<T>` and `VoidResult` (`common_system`).
+- **Concurrency & Memory Optimization**: Synchronized write wrapper (`thread_safe_container`), RCU-based lock-free reads (`rcu_value`, `epoch_manager`), custom `memory_pool` / `pool_allocator`, and zero-copy views (`get(key, as_view)`).
+- **C++20 Modules (Experimental)**: Optional `kcenon::container_modules` target (`CONTAINER_BUILD_MODULES=ON`, CMake 3.28+).
+- **Isolated gRPC Subproject**: An optional standalone `grpc/` subproject (not built by the root `CMakeLists.txt`) uses gRPC 1.60.0 and protobuf 4.25.1.
 
 ## Quick Start
 
+### Requirements
+
+| Dependency | Version | Required | Notes |
+|------------|---------|----------|-------|
+| C++20 Compiler | GCC 11+ / Clang 14+ / Apple Clang 14+ / MSVC 2022+ | Yes | C++20 Concepts required |
+| CMake | 3.20+ | Yes | 3.28+ for C++20 modules |
+| [common_system](https://github.com/kcenon/common_system) | latest | Yes | Only required ecosystem dependency |
+
 ### Installation via vcpkg
+
+Configure the [kcenon vcpkg registry](https://github.com/kcenon/vcpkg-registry) in `vcpkg-configuration.json`, then install:
 
 ```bash
 vcpkg install kcenon-container-system
 ```
 
 In your `CMakeLists.txt`:
+
 ```cmake
 find_package(container_system CONFIG REQUIRED)
-target_link_libraries(your_target PRIVATE container_system::container)
+target_link_libraries(your_target PRIVATE container_system::container_system)
+```
+
+Backward-compatible aliases `container_system::container`, `ContainerSystem::container`, and `MessagingSystem::container` are also exported.
+
+### Building from Source
+
+```bash
+git clone https://github.com/kcenon/container_system.git
+cd container_system
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel
+ctest --test-dir build --output-on-failure
 ```
 
 ### Basic Usage Example
 
 ```cpp
-#include <container/container.h>  // Canonical include path
+#include <kcenon/container/container.h>
+#include <kcenon/container/integration/messaging_integration.h>
 
-using namespace container_module;
+#include <cstdint>
+#include <memory>
+#include <string>
+
+using namespace kcenon::container;
 
 int main() {
-    // Create container using builder pattern
+    // Build a structured container
     auto container = messaging_container_builder()
         .source("trading_engine", "session_001")
         .target("risk_monitor", "main")
         .message_type("market_data")
-        .add_value("symbol", "AAPL")
-        .add_value("price", 175.50)
-        .add_value("volume", 1000000)
+        .set("symbol", std::string("AAPL"))
+        .set("price", 175.50)
+        .set("volume", int64_t{1000000})
         .optimize_for_speed()
         .build();
 
-    // High-performance binary serialization
-    std::string binary_data = container->serialize();  // 1.8M ops/sec
+    // Serialize to binary and JSON
+    auto binary = container->serialize(value_container::serialization_format::binary);
+    auto json = container->serialize_string(value_container::serialization_format::json);
 
-    // Human-readable JSON
-    std::string json_data = container->to_json();
-
-    // Deserialize
-    auto restored = std::make_shared<value_container>(binary_data);
-    auto price = restored->get_value("price");
-
+    // Deserialize with automatic format detection
+    if (binary.is_ok()) {
+        auto restored = std::make_shared<value_container>();
+        if (restored->deserialize(binary.value()).is_ok()) {
+            auto price = restored->get<double>("price");
+            (void)price;
+        }
+    }
+    (void)json;
     return 0;
 }
 ```
 
-### Dependencies
-
-container_system has a **minimal dependency architecture** - the cleanest in the ecosystem:
-
-```
-container_system
-       │
-       ▼
-common_system (ONLY required ecosystem dependency)
-```
-
-| Aspect | Status | Notes |
-|--------|--------|-------|
-| Required ecosystem dependencies | 1 | Only common_system |
-| Optional ecosystem dependencies | 0 | No conditional compilation needed |
-| Circular dependency risk | None | Only depends downward |
-| Isolated build | ✅ | Can build with only common_system |
-
-> **Optional module boundary**: The repository also contains an isolated `grpc/`
-> subproject that is not built by the root `CMakeLists.txt`. It is a separately
-> scoped deliverable with its own gRPC/protobuf dependency path.
-
-**Why this matters:**
-- Faster compilation times
-- Easier testing and debugging
-- Clear architectural boundaries
-- Reduced coupling with other modules
-
-📖 **[Minimal Dependency Architecture →](docs/ARCHITECTURE.md#minimal-dependency-architecture)**
-
-### Requirements
-
-| Dependency | Version | Required | Description |
-|------------|---------|----------|-------------|
-| C++20 Compiler | GCC 11+ / Clang 14+ / Apple Clang 14+ / MSVC 2022+ | Yes | C++20 Concepts support required |
-| CMake | 3.20+ | Yes | Build system |
-| common_system | latest | Yes | C++20 Concepts and common interfaces |
-| vcpkg | latest | Optional | Package management (recommended) |
-
-#### Optional Module Deliverables
-
-| Module | Built by Root Project | Dependencies | Scope |
-|--------|-----------------------|--------------|-------|
-| `grpc/` | No | `protobuf` 4.25.1, `gRPC` 1.60.0, system threads | Isolated integration module built with `cmake -S grpc -B build-grpc` |
-
-SBOM artifacts treat `grpc/` as a module-scoped optional deliverable. The root
-package dependency inventory covers `vcpkg.json`, and the SBOM report adds a
-separate section for the isolated gRPC build path when that module is relevant.
-
-```bash
-cmake -S grpc -B build-grpc
-cmake --build build-grpc
-```
-
-### Installation
-
-container_system automatically fetches `common_system` using CMake FetchContent during build. No manual dependency cloning required.
-
-#### Quick Start Build
-
-```bash
-# Clone container_system
-git clone https://github.com/kcenon/container_system.git
-cd container_system
-
-# Build (common_system will be fetched automatically)
-./scripts/build.sh           # Linux/macOS
-# or
-scripts\build.bat            # Windows (CMD)
-.\scripts\build.ps1          # Windows (PowerShell)
-
-# Run examples
-./build/examples/basic_container_example
-```
-
-#### Alternative: Local Development with common_system
-
-If you're developing both `container_system` and `common_system` simultaneously:
-
-```bash
-# Clone both repositories as siblings
-git clone https://github.com/kcenon/common_system.git
-git clone https://github.com/kcenon/container_system.git
-
-cd container_system
-
-# CMake will detect ../common_system automatically
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j$(nproc)
-```
-
-#### Dependency Resolution Priority
-
-The build system searches for `common_system` in this order:
-
-1. **Cache variable**: `COMMON_SYSTEM_ROOT` (CMake option)
-2. **Environment variable**: `$COMMON_SYSTEM_ROOT`
-3. **Sibling directory**: `../common_system` (local development)
-4. **Subdirectory**: `./common_system` (CI/CD)
-5. **FetchContent**: Automatic download from GitHub (default)
-
-To force FetchContent:
-
-```bash
-cmake -S . -B build -DUNIFIED_ALLOW_FETCHCONTENT=ON
-```
-
-To use a specific common_system location:
-
-```bash
-cmake -S . -B build -DCOMMON_SYSTEM_ROOT=/path/to/common_system
-```
-
-#### Offline Build
-
-For offline or airgapped environments, pre-populate the CMake FetchContent cache:
-
-```bash
-# Pre-fetch dependencies
-cmake -S . -B build_deps -DCMAKE_BUILD_TYPE=Release
-
-# Later, build offline using the cache
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_FULLY_DISCONNECTED=ON
-cmake --build build
-```
-
-## Core Features
-
-### Type-Safe Value System
-- **16 built-in types**: From null to nested containers and typed arrays
-- **Compile-time checks**: Template metaprogramming ensures type safety
-- **Runtime validation**: Type checking during deserialization
-- **Zero overhead**: No runtime cost for type safety
-
-### High-Performance Serialization
-- **Binary format**: 1.8M ops/sec with ~10% overhead
-- **JSON format**: 950K ops/sec, human-readable
-- **XML format**: 720K ops/sec with schema validation
-- **Auto-detection**: Automatic format identification
-
-### SIMD Acceleration
-- **ARM NEON**: 3.2x speedup on Apple Silicon (M1/M2/M3)
-- **x86 AVX2**: 2.5x speedup on Intel/AMD processors
-- **Auto-detection**: Platform-specific optimization selection
-- **25M ops/sec**: Numeric array processing throughput
-
-### Thread Safety
-- **Lock-free reads**: Concurrent read operations without synchronization
-- **Thread-safe wrapper**: Optional `thread_safe_container` for writes
-- **Linear scaling**: 7.5x throughput with 8 threads
-- **Zero data races**: ThreadSanitizer validated
-
-### Production Quality
-- **Perfect RAII**: 20/20 score (Grade A+), highest in ecosystem
-- **Zero memory leaks**: AddressSanitizer clean
-- **Zero data races**: ThreadSanitizer validated
-- **123+ tests**: Comprehensive test coverage
-- **85%+ coverage**: Line coverage with continuous monitoring
-
-📚 **[Complete Features →](docs/FEATURES.md)**
-
-## Performance Highlights
-
-*Benchmarks on Apple M1 (8 cores, ARM NEON), macOS 26.1, Release build*
-
-| Operation | Throughput | Notes |
-|-----------|-----------|-------|
-| **Container Creation** | 2M/sec | Empty container with header |
-| **Value Addition** | 4.5M/sec | Numeric values with SIMD |
-| **Binary Serialization** | 1.8M/sec | 1KB container, ~10% overhead |
-| **JSON Serialization** | 950K/sec | Pretty-print enabled |
-| **SIMD Operations** | 25M/sec | ARM NEON acceleration |
-| **Move Operations** | 4.2M/sec | Zero-copy semantics |
-
-**Platform Comparison**:
-
-| Platform | Architecture | Binary Ser. | SIMD Speedup |
-|----------|-------------|-------------|--------------|
-| Apple M1 | ARM64 | 1.8M/sec | 3.2x (NEON) |
-| Intel i7-12700K | x64 | 1.6M/sec | 2.5x (AVX2) |
-| AMD Ryzen 9 | x64 | 1.55M/sec | 2.3x (AVX2) |
-
-⚡ **[Full Benchmarks →](docs/BENCHMARKS.md)**
-
-## Architecture Overview
-
-### Ecosystem Position
-
-```
-                    ┌─────────────────┐
-                    │  common_system  │
-                    │  (Foundation)   │
-                    └────────┬────────┘
-                             │
-                             ▼
-                    ┌─────────────────┐
-                    │container_system │
-                    │(Data Containers)│
-                    └────────┬────────┘
-                             │ used by
-       ┌─────────────────────┼─────────────────────┐
-       │                     │                     │
-       ▼                     ▼                     ▼
-┌──────────────┐    ┌────────────────┐    ┌──────────────┐
-│network_system│    │database_system │    │Other systems │
-└──────────────┘    └────────────────┘    └──────────────┘
-```
-
-container_system has **minimal dependencies** - only common_system is required.
-This makes it ideal as a foundational data layer for the ecosystem.
-
-**Integration Benefits**:
-- **Type-safe data containers**: Prevents runtime errors with compile-time checks
-- **Performance-optimized**: SIMD acceleration for high-throughput operations
-- **Universal serialization**: Binary, JSON, XML for diverse integration needs
-- **Unified data model**: Consistent structure across the entire ecosystem
-
-🏗️ **[Architecture Guide →](docs/ARCHITECTURE.md)**
-
-## C++20 Module Support
-
-Container System provides C++20 module support as an alternative to the header-based interface.
-
-### Requirements for Modules
-
-- **CMake 3.28+**
-- **Clang 16+, GCC 14+, or MSVC 2022 17.4+**
-- **common_system** with module support
-
-### Building with Modules
-
-```bash
-cmake -B build -DCONTAINER_BUILD_MODULES=ON
-cmake --build build
-```
-
-### Using Modules
+### Direct Value Container API
 
 ```cpp
-import kcenon.container;
+#include <kcenon/container/container.h>
 
-int main() {
-    // Use container components directly
-    auto container = kcenon::container::value_container();
-    container.set("key", "value");
+using namespace kcenon::container;
+
+value_container c;
+c.set("id", int64_t{12345})
+ .set("name", std::string("John Doe"))
+ .set("balance", 1500.75)
+ .set("active", true);
+
+if (auto opt = c.get("name")) {
+    // opt is std::optional<optimized_value>
+}
+if (auto bal = c.get<double>("balance"); bal.is_ok()) {
+    // bal.value() == 1500.75
 }
 ```
 
-### Module Structure
+## Build Options
 
-| Module | Contents |
-|--------|----------|
-| `kcenon.container` | Complete container framework (values, serialization, type system) |
+| Option | Default | Description |
+|--------|---------|-------------|
+| `KCENON_WITH_COMMON_SYSTEM` | `ON` | Mandatory `common_system` integration (`OFF` fails configure) |
+| `BUILD_TESTS` | `ON` | Build Google Test unit tests |
+| `BUILD_SHARED_LIBS` | `OFF` | Build shared instead of static library |
+| `USE_THREAD_SAFE_OPERATIONS` | `ON` | Enable thread-safe container operations |
+| `USE_LOCKFREE_BY_DEFAULT` | `OFF` | Use lock-free implementations by default |
+| `CONTAINER_USE_MEMORY_POOL` | `ON` | Enable custom memory pool for small allocations |
+| `CONTAINER_ENABLE_COROUTINES` | `ON` | Enable C++20 coroutine async API |
+| `ENABLE_MESSAGING_FEATURES` | `ON` | Enable messaging container builder and hooks |
+| `ENABLE_PERFORMANCE_METRICS` | `ON` | Enable performance metrics collection |
+| `CONTAINER_BUILD_MODULES` | `OFF` | Build experimental C++20 module target (`kcenon::container_modules`) |
+| `CONTAINER_BUILD_BENCHMARKS` | `OFF` | Build Google Benchmark targets |
+| `BUILD_FUZZING` | `OFF` | Build libFuzzer targets (MessagePack, JSON, XML) |
 
-> **Note**: C++20 modules are experimental. The header-based interface remains the primary API.
+SIMD acceleration (ARM NEON / x86 AVX2) is auto-detected from target architecture compiler flags rather than controlled by a separate CMake option.
 
-## Documentation
+## Canonical Headers
 
-### Getting Started
-- 📖 [Quick Start Guide](docs/guides/QUICK_START.md)
-- 🔍 [Troubleshooting](docs/guides/TROUBLESHOOTING.md)
-- 📋 [FAQ](docs/guides/FAQ.md) - Frequently asked questions
+Use `<kcenon/container/...>` for all includes (legacy `<container/...>` forwarding headers are deprecated):
 
-### Core Documentation
-- 📚 [Features](docs/FEATURES.md) - Complete feature documentation
-- ⚡ [Benchmarks](docs/BENCHMARKS.md) - Performance analysis
-- 📦 [Project Structure](docs/PROJECT_STRUCTURE.md) - Code organization
-- 🏆 [Production Quality](docs/PRODUCTION_QUALITY.md) - Quality metrics
-
-### Technical Guides
-- 🏛️ [Architecture](docs/ARCHITECTURE.md) - System design and patterns
-- 📘 [API Reference](docs/API_REFERENCE.md) - Complete API documentation
-- 🚀 [Performance](docs/performance/PERFORMANCE.md) - SIMD optimization guide
-- 🔗 [Integration](docs/guides/INTEGRATION.md) - Ecosystem integration
-
-### Development
-- 🔄 [Migration](docs/guides/MIGRATION.md) - Migration from messaging_system
-- 🧪 [Testing](docs/contributing/TESTING.md) - Testing guidelines
-
-**Language Support**: Most documents available in English and Korean (`*.kr.md`)
-
-## Value Types
-
-The container system supports 16 distinct value types (indices 0–15):
-
-| Category | Types | Size |
-|----------|-------|------|
-| **Primitive** | null, bool, char | 0-1 byte |
-| **Integers** | int8, uint8, int16, uint16, int32, uint32, int64, uint64 | 1-8 bytes |
-| **Floating** | float, double | 4-8 bytes |
-| **Complex** | bytes, container, string | Variable |
-
-**Example**:
-```cpp
-using namespace container_module;
-
-// Create values using factory
-auto int_val = value_factory::create_int64("id", 12345);
-auto str_val = value_factory::create_string("name", "John Doe");
-auto dbl_val = value_factory::create_double("balance", 1500.75);
-auto bool_val = value_factory::create_bool("active", true);
-
-// Add to container
-container->add_value(int_val);
-container->add_value(str_val);
-container->add_value(dbl_val);
-container->add_value(bool_val);
-```
-
-📚 **[Value Types Details →](docs/FEATURES.md#value-types)**
+- `<kcenon/container/container.h>` — Primary `value_container` / `message_buffer` API
+- `<kcenon/container/value_types.h>` — 16 `value_types` enum and compile-time type map
+- `<kcenon/container/value_store.h>` — Domain-agnostic key-value store
+- `<kcenon/container/schema.h>` — Container schema validation
+- `<kcenon/container/policy_container.h>` — Policy-based container variants (`recommended_container`)
+- `<kcenon/container/simd_batch.h>` — SIMD batch operations
+- `<kcenon/container/integration/messaging_integration.h>` — `messaging_container_builder`
 
 ## Ecosystem Integration
 
-### Ecosystem Dependency Map
+`container_system` sits at **Tier 1** of the 14-repository kcenon C++20 ecosystem, depending only on `common_system` (Tier 0). Downstream consumers include `messaging_system`, `file_trans_system`, `pacs_system`, and `database_system` (optional).
 
 ```mermaid
 graph TD
-    A[common_system] --> B[thread_system]
-    A --> C[container_system]
-    B --> D[logger_system]
-    B --> E[monitoring_system]
-    D --> F[database_system]
-    E --> F
-    F --> G[network_system]
-    G --> H[pacs_system]
-
-    style C fill:#f9f,stroke:#333,stroke-width:3px
+    A[common_system - Tier 0] --> B[container_system - Tier 1]
+    B --> C[messaging_system - Tier 5, experimental]
+    B --> D[file_trans_system - Tier 5]
+    B --> E[pacs_system - Tier 5]
+    B -. optional .-> F[database_system - Tier 3]
 ```
 
-> **Ecosystem reference**:
-> [common_system](https://github.com/kcenon/common_system) — Tier 0: Result&lt;T&gt; error handling used throughout
-> [network_system](https://github.com/kcenon/network_system) — Tier 4: Network transport (consumer)
-> [database_system](https://github.com/kcenon/database_system) — Tier 3: Database records (consumer)
-> [pacs_system](https://github.com/kcenon/pacs_system) — Tier 5: DICOM serialization (consumer)
-
-### With Messaging System
-```cpp
-#include <messaging_system/messaging_client.h>
-
-auto client = std::make_shared<messaging_client>("client_01");
-
-auto message = messaging_container_builder()
-    .source("client_01", "session_123")
-    .target("server", "main")
-    .message_type("request")
-    .add_value("action", "query")
-    .build();
-
-client->send_container(message);
-```
-
-### With Network System
-```cpp
-#include <network_system/tcp_client.h>
-
-auto tcp_client = network_system::TcpClient::create("localhost", 8080);
-
-// Serialize and send
-std::string data = container->serialize();
-tcp_client->send(data);
-
-// Receive and deserialize
-auto received = tcp_client->receive();
-auto restored = std::make_shared<value_container>(received);
-```
-
-### With Database System
-```cpp
-#include <database_system/database_manager.h>
-
-database_manager db;
-db.connect("host=localhost dbname=app");
-
-// Store as BLOB
-std::string data = container->serialize();
-db.insert_query("INSERT INTO messages (data) VALUES (?)", data);
-```
-
-🌐 **[Integration Guide →](docs/guides/INTEGRATION.md)**
-
-## Building
-
-### Basic Build
-
-```bash
-# Configure
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-
-# Build
-cmake --build build -j$(nproc)
-
-# Run tests
-cd build && ctest
-```
-
-### Build Options
-
-| Option | Description | Default |
-|--------|-------------|---------|
-| `ENABLE_MESSAGING_FEATURES` | Messaging optimizations | ON |
-| `ENABLE_PERFORMANCE_METRICS` | Performance monitoring | OFF |
-| `ENABLE_SIMD` | SIMD optimizations | ON |
-| `BUILD_CONTAINER_EXAMPLES` | Build examples | ON |
-| `BUILD_TESTING` | Build tests | ON |
-
-### CMake Integration
-
-#### Option 1: FetchContent (Recommended)
-
-```cmake
-include(FetchContent)
-
-# Fetch container_system (common_system will be fetched automatically)
-FetchContent_Declare(
-    container_system
-    GIT_REPOSITORY https://github.com/kcenon/container_system.git
-    GIT_TAG v0.1.0  # Pin to a specific release tag; do NOT use main
-)
-FetchContent_MakeAvailable(container_system)
-
-target_link_libraries(your_target PRIVATE ContainerSystem::container)
-```
-
-#### Option 2: Add as Subdirectory
-
-```cmake
-# If you have container_system as a subdirectory
-add_subdirectory(container_system)
-target_link_libraries(your_target PRIVATE ContainerSystem::container)
-```
-
-#### Dependency Management
-
-container_system automatically handles `common_system` dependency:
-
-```cmake
-# In your project's CMakeLists.txt
-include(FetchContent)
-
-FetchContent_Declare(
-    container_system
-    GIT_REPOSITORY https://github.com/kcenon/container_system.git
-    GIT_TAG v0.1.0  # Pin to a specific release tag; do NOT use main
-)
-
-# common_system will be fetched automatically via UnifiedDependencies.cmake
-FetchContent_MakeAvailable(container_system)
-
-# Link against container_system
-target_link_libraries(my_app PRIVATE ContainerSystem::container)
-```
-
-**Advanced**: Override common_system location:
-
-```cmake
-# Use specific common_system location
-set(COMMON_SYSTEM_ROOT "/path/to/custom/common_system" CACHE PATH "Path to common_system")
-
-FetchContent_Declare(container_system ...)
-FetchContent_MakeAvailable(container_system)
-```
-
-🔧 **[Build Guide →](docs/guides/QUICK_START.md)**
-
-## Platform Support
-
-| Platform | Architecture | Compiler | SIMD | Status |
-|----------|-------------|----------|------|--------|
-| **Linux** | x86_64, ARM64 | GCC 11+, Clang 14+ | AVX2, NEON | ✅ |
-| **macOS** | x86_64, ARM64 (Apple Silicon) | Apple Clang 14+, Clang 14+ | AVX2, NEON | ✅ |
-| **Windows** | x86, x64 | MSVC 2022+, Clang 14+ | AVX2 | ✅ |
-
-**Native Build Scripts**:
-- Linux/macOS: `scripts/dependency.sh`, `scripts/build.sh`
-- Windows: `scripts/dependency.bat`, `scripts/build.bat`, `scripts/dependency.ps1`, `scripts/build.ps1`
-
-## Thread Safety
-
-### Concurrent Read Operations
-
-**Guarantee**: Thread-safe without synchronization
-
-```cpp
-// Multiple threads can safely read
-std::vector<std::thread> readers;
-for (int i = 0; i < 8; ++i) {
-    readers.emplace_back([&container]() {
-        auto value = container->get_value("price");
-        // Safe concurrent read
-    });
-}
-```
-
-**Performance**: 7.5x speedup with 8 threads (linear scaling)
-
-### Concurrent Write Operations
-
-**Use**: `thread_safe_container` for synchronized writes
-
-```cpp
-#include <container/internal/thread_safe_container.h>
-
-auto safe_container = std::make_shared<thread_safe_container>(container);
-
-std::vector<std::thread> workers;
-for (int i = 0; i < 4; ++i) {
-    workers.emplace_back([&safe_container, i]() {
-        safe_container->set_value("thread_" + std::to_string(i),
-                                 int32_value,
-                                 std::to_string(i));
-    });
-}
-```
-
-**Validation**: Zero data races (ThreadSanitizer verified)
-
-## Error Handling
-
-### Hybrid Adapter Pattern
-
-- **Internal operations**: C++ exceptions for performance
-- **External API**: Result&lt;T&gt; for type safety
-
-```cpp
-#include <container/integration/common_result_adapter.h>
-using namespace container::adapters;
-
-// Serialization with Result<T>
-auto result = serialization_result_adapter::serialize(*container);
-if (!result) {
-    std::cerr << "Error: " << result.error().message << "\n";
-    return -1;
-}
-auto data = result.value();
-
-// Container operations with Result<T>
-auto get_result = container_result_adapter::get_value<double>(container, "price");
-if (!get_result) {
-    std::cerr << "Error: " << get_result.error().message << "\n";
-}
-```
-
-**Error Codes**: -400 to -499 (centralized in common_system)
-
-## API Stability
-
-Starting with **v1.0.0**, container_system provides the following API guarantees:
-
-### Stable Public API
-
-All types and functions in `include/kcenon/container/` are part of the stable public API:
-
-| Component | Header | Stability |
-|-----------|--------|-----------|
-| `value_container` / `message_buffer` | `container.h` | **Stable** |
-| Value types (`optimized_value`, `value_variant`) | `value_types.h` | **Stable** |
-| Serializer strategy + factory | `serializers/*.h` | **Stable** |
-| Result-based API (`*_result` methods) | `container/result_integration.h` | **Stable** |
-| Error codes | `container/error_codes.h` | **Stable** |
-| Schema validation | `container/schema.h` | **Stable** |
-| Policy containers | `policy_container.h`, `storage_policy.h` | **Stable** |
-
-### Internal API
-
-Headers under `internal/` (e.g., `memory_pool.h`, `simd_processor.h`, `thread_safe_container.h`) are implementation details and may change without notice between minor versions.
-
-### Deprecation Policy
-
-- Deprecated features are marked with `[[deprecated]]` and documented in `CHANGELOG.md`
-- Deprecated features remain available for at least **one minor version** before removal
-- Migration guides are provided in `docs/guides/` for all breaking changes
-
-### Versioning
-
-This project follows [Semantic Versioning](https://semver.org/):
-- **Patch** (1.0.x): Bug fixes, no API changes
-- **Minor** (1.x.0): New features, backward-compatible
-- **Major** (x.0.0): Breaking API changes (with migration guide)
-
-For migration from 0.x, see [docs/guides/MIGRATION.md](docs/guides/MIGRATION.md).
-
-## Include Paths
-
-### Canonical Include Path
-
-The canonical include path for container_system is:
-
-```cpp
-#include <container/container.h>
-```
-
-### Available Headers
-
-| Header | Purpose |
-|--------|---------|
-| `<container/container.h>` | Main entry point - includes all core functionality |
-| `<container/core/container.h>` | Core container implementation |
-| `<container/core/value_types.h>` | Value type definitions |
-| `<container/internal/thread_safe_container.h>` | Thread-safe container wrapper |
-| `<container/integration/common_result_adapter.h>` | Result-based error handling adapter |
-
-## Contributing
-
-We welcome contributions! Please see our [Contributing Guide](docs/contributing/CONTRIBUTING.md) for details.
-
-### Development Setup
-
-1. Fork the repository
-2. Create feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit changes (`git commit -m 'Add amazing feature'`)
-4. Push to branch (`git push origin feature/amazing-feature`)
-5. Open Pull Request
-
-### Code Style
-
-- Follow modern C++ best practices
-- Use RAII and smart pointers
-- Maintain formatting (clang-format provided)
-- Write comprehensive tests
-
-## Support & Contributing
-
-- 💬 [GitHub Discussions](https://github.com/kcenon/container_system/discussions)
-- 🐛 [Issue Tracker](https://github.com/kcenon/container_system/issues)
-- 🤝 [Contributing Guide](docs/contributing/CONTRIBUTING.md)
-- 📧 Email: kcenon@naver.com
-
-## License
-
-This project is licensed under the BSD 3-Clause License - see the [LICENSE](LICENSE) file for details.
-
-## Acknowledgments
-
-- Inspired by modern serialization frameworks and high-performance computing practices
-- Built with C++20 features (GCC 11+, Clang 14+, MSVC 2022+) for maximum performance and safety
-- Maintained by kcenon@naver.com
-
----
-
-<p align="center">
-  Made with ❤️ by 🍀☀🌕🌥 🌊
-</p>
+See [docs/ECOSYSTEM.md](docs/ECOSYSTEM.md) for the dependency matrix and [kcenon Ecosystem Overview](https://github.com/kcenon/common_system/blob/main/docs/ECOSYSTEM_OVERVIEW.md) for the full 14-repository catalog.
+
+## Documentation
+
+| Document | Description |
+|----------|-------------|
+| [Getting Started](docs/GETTING_STARTED.md) | Setup, CMake presets, and first build |
+| [Architecture](docs/ARCHITECTURE.md) | Minimal dependency architecture and internals |
+| [API Reference](docs/API_REFERENCE.md) | Public types, serialization, and error codes |
+| [Features](docs/FEATURES.md) | Detailed feature overview and thread-safety guarantees |
+| [Benchmarks](docs/BENCHMARKS.md) | Reproducible benchmark suites and measurement methodology |
+| [Async Guide](docs/ASYNC_GUIDE.md) | C++20 coroutine `task<T>`, `generator<T>`, and `async_container` |
+| [Schema & Serialization Policy](docs/SERIALIZATION_SCHEMA_POLICY_GUIDE.md) | Schema validation and format selection |
+| [SOUP Compliance](docs/SOUP.md) | IEC 62304 third-party software provenance |
+| [Changelog](CHANGELOG.md) | Release history and breaking-change notices |
+| [Documentation Index](docs/README.md) | Full documentation registry |
+
+## Contributing & License
+
+Contributions are welcome via Pull Request against the target branch; see [docs/contributing/CONTRIBUTING.md](docs/contributing/CONTRIBUTING.md) and open issues on [GitHub Issues](https://github.com/kcenon/container_system/issues).
+
+Licensed under the BSD 3-Clause License — see [LICENSE](LICENSE) for details.
