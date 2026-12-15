@@ -4,11 +4,13 @@
 
 #pragma once
 
-#include <atomic>
+#include <algorithm>
 #include <array>
-#include <vector>
+#include <atomic>
 #include <functional>
+#include <memory>
 #include <mutex>
+#include <vector>
 
 namespace kcenon::container
 {
@@ -74,7 +76,9 @@ namespace kcenon::container
          * Thread safety: Lock-free
          */
         void enter_critical() noexcept {
-            thread_epoch() = global_epoch_.load(std::memory_order_acquire);
+            thread_slot_ref().epoch.store(
+                global_epoch_.load(std::memory_order_acquire),
+                std::memory_order_release);
         }
 
         /**
@@ -85,7 +89,7 @@ namespace kcenon::container
          * Thread safety: Lock-free
          */
         void exit_critical() noexcept {
-            thread_epoch() = INACTIVE;
+            thread_slot_ref().epoch.store(INACTIVE, std::memory_order_release);
         }
 
         /**
@@ -93,7 +97,7 @@ namespace kcenon::container
          * @return true if in critical section
          */
         [[nodiscard]] bool in_critical_section() const noexcept {
-            return thread_epoch() != INACTIVE;
+            return thread_slot_ref().epoch.load(std::memory_order_acquire) != INACTIVE;
         }
 
         /**
@@ -143,6 +147,15 @@ namespace kcenon::container
          * @return Number of objects reclaimed
          */
         size_t try_gc() {
+            const uint64_t min_active = min_active_epoch();
+            const uint64_t current_before = global_epoch_.load(std::memory_order_acquire);
+
+            // Prevent epoch wrap-around / premature reclamation while a reader
+            // is still pinned to an epoch that would become eligible for collection.
+            if (min_active != INACTIVE && current_before >= 2 && min_active <= current_before - 2) {
+                return 0;
+            }
+
             // Advance epoch
             uint64_t current = global_epoch_.fetch_add(1, std::memory_order_acq_rel);
 
@@ -153,11 +166,15 @@ namespace kcenon::container
             }
 
             uint64_t safe_epoch = current - 2;
-            size_t bucket = safe_epoch % NUM_EPOCHS;
 
-            // Check if any thread is still in the safe epoch
-            // For simplicity, we just try to collect
-            // In production, you'd check all registered threads
+            // Re-check active readers after advancing to guarantee no thread is
+            // still accessing objects retired in safe_epoch or earlier.
+            const uint64_t post_min_active = min_active_epoch();
+            if (post_min_active != INACTIVE && post_min_active <= safe_epoch) {
+                return 0;
+            }
+
+            size_t bucket = safe_epoch % NUM_EPOCHS;
 
             std::vector<std::pair<void*, std::function<void(void*)>>> to_delete;
             {
@@ -265,18 +282,64 @@ namespace kcenon::container
             force_gc();
         }
 
-        /**
-         * @brief Get thread-local epoch reference
-         * @return Reference to this thread's epoch
-         */
-        static std::atomic<uint64_t>& thread_epoch() {
-            thread_local std::atomic<uint64_t> epoch{INACTIVE};
-            return epoch;
+        struct thread_slot {
+            std::atomic<uint64_t> epoch{INACTIVE};
+            std::atomic<bool> alive{true};
+        };
+
+        struct thread_slot_guard {
+            std::shared_ptr<thread_slot> slot;
+
+            thread_slot_guard()
+                : slot(std::make_shared<thread_slot>())
+            {
+                epoch_manager::instance().register_slot(slot);
+            }
+
+            ~thread_slot_guard() noexcept {
+                slot->epoch.store(INACTIVE, std::memory_order_release);
+                slot->alive.store(false, std::memory_order_release);
+            }
+        };
+
+        void register_slot(const std::shared_ptr<thread_slot>& slot) {
+            std::lock_guard<std::mutex> lock(slots_mutex_);
+            // Prune slots from exited threads before appending
+            slots_.erase(
+                std::remove_if(slots_.begin(), slots_.end(),
+                    [](const std::shared_ptr<thread_slot>& s) {
+                        return !s->alive.load(std::memory_order_acquire);
+                    }),
+                slots_.end());
+            slots_.push_back(slot);
+        }
+
+        [[nodiscard]] uint64_t min_active_epoch() const {
+            std::lock_guard<std::mutex> lock(slots_mutex_);
+            uint64_t min_epoch = INACTIVE;
+            for (const auto& slot : slots_) {
+                if (!slot->alive.load(std::memory_order_acquire)) {
+                    continue;
+                }
+                const uint64_t ep = slot->epoch.load(std::memory_order_acquire);
+                if (ep != INACTIVE && ep < min_epoch) {
+                    min_epoch = ep;
+                }
+            }
+            return min_epoch;
+        }
+
+        static thread_slot& thread_slot_ref() {
+            thread_local thread_slot_guard guard;
+            return *guard.slot;
         }
 
         std::atomic<uint64_t> global_epoch_{0};
         std::atomic<size_t> gc_count_{0};
         std::atomic<size_t> reclaimed_count_{0};
+
+        mutable std::mutex slots_mutex_;
+        std::vector<std::shared_ptr<thread_slot>> slots_;
 
         mutable std::array<std::mutex, NUM_EPOCHS> retire_mutex_;
         std::array<std::vector<std::pair<void*, std::function<void(void*)>>>, NUM_EPOCHS> retired_;

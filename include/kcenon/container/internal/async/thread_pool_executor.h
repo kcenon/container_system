@@ -26,15 +26,20 @@
 
 #include "task.h"
 
+#include <algorithm>
 #include <atomic>
+#include <condition_variable>
 #include <coroutine>
 #include <exception>
 #include <functional>
 #include <future>
 #include <memory>
+#include <mutex>
 #include <optional>
+#include <queue>
 #include <thread>
 #include <type_traits>
+#include <vector>
 
 #ifdef KCENON_HAS_COMMON_SYSTEM
 #include <kcenon/common/interfaces/executor_interface.h>
@@ -133,6 +138,7 @@ namespace kcenon::container::async
                                 state_->exception_ = std::current_exception();
                             }
                             state_->ready_.store(true, std::memory_order_release);
+                            state_->ready_.notify_all();
                             if (state_->continuation_) {
                                 state_->continuation_.resume();
                             }
@@ -162,9 +168,7 @@ namespace kcenon::container::async
 
             T await_resume()
             {
-                while (!state_->ready_.load(std::memory_order_acquire)) {
-                    // Spin until ready
-                }
+                state_->ready_.wait(false, std::memory_order_acquire);
                 if (state_->exception_) {
                     std::rethrow_exception(state_->exception_);
                 }
@@ -172,19 +176,94 @@ namespace kcenon::container::async
             }
 
         private:
+            class fallback_worker_pool
+            {
+            public:
+                static fallback_worker_pool& instance()
+                {
+                    static fallback_worker_pool pool;
+                    return pool;
+                }
+
+                void enqueue(std::function<void()> task)
+                {
+                    {
+                        std::lock_guard<std::mutex> lock(mutex_);
+                        if (stopping_) {
+                            return;
+                        }
+                        queue_.push(std::move(task));
+                    }
+                    cv_.notify_one();
+                }
+
+            private:
+                fallback_worker_pool()
+                {
+                    const unsigned int hw = std::thread::hardware_concurrency();
+                    const std::size_t count = std::clamp<std::size_t>(
+                        hw == 0 ? 4 : hw, 2, 8);
+                    workers_.reserve(count);
+                    for (std::size_t i = 0; i < count; ++i) {
+                        workers_.emplace_back([this]() { worker_loop(); });
+                    }
+                }
+
+                ~fallback_worker_pool()
+                {
+                    {
+                        std::lock_guard<std::mutex> lock(mutex_);
+                        stopping_ = true;
+                    }
+                    cv_.notify_all();
+                    for (auto& w : workers_) {
+                        if (w.joinable()) {
+                            w.join();
+                        }
+                    }
+                }
+
+                void worker_loop()
+                {
+                    while (true) {
+                        std::function<void()> task;
+                        {
+                            std::unique_lock<std::mutex> lock(mutex_);
+                            cv_.wait(lock, [this]() {
+                                return stopping_ || !queue_.empty();
+                            });
+                            if (stopping_ && queue_.empty()) {
+                                return;
+                            }
+                            task = std::move(queue_.front());
+                            queue_.pop();
+                        }
+                        task();
+                    }
+                }
+
+                std::mutex mutex_;
+                std::condition_variable cv_;
+                std::queue<std::function<void()>> queue_;
+                std::vector<std::thread> workers_;
+                bool stopping_{false};
+            };
+
             static void run_in_thread(
                 std::shared_ptr<executor_state<T>> state,
                 std::coroutine_handle<> handle)
             {
-                std::thread([state, handle]() mutable {
-                    try {
-                        state->result_.emplace(state->work_());
-                    } catch (...) {
-                        state->exception_ = std::current_exception();
-                    }
-                    state->ready_.store(true, std::memory_order_release);
-                    handle.resume();
-                }).detach();
+                fallback_worker_pool::instance().enqueue(
+                    [state = std::move(state), handle]() mutable {
+                        try {
+                            state->result_.emplace(state->work_());
+                        } catch (...) {
+                            state->exception_ = std::current_exception();
+                        }
+                        state->ready_.store(true, std::memory_order_release);
+                        state->ready_.notify_all();
+                        handle.resume();
+                    });
             }
         };
 
@@ -227,6 +306,7 @@ namespace kcenon::container::async
          */
         void set_executor(executor_ptr executor)
         {
+            std::lock_guard<std::mutex> lock(mutex_);
             executor_ = std::move(executor);
         }
 
@@ -236,6 +316,7 @@ namespace kcenon::container::async
          */
         [[nodiscard]] executor_ptr get_executor() const
         {
+            std::lock_guard<std::mutex> lock(mutex_);
             return executor_;
         }
 
@@ -245,6 +326,7 @@ namespace kcenon::container::async
         [[nodiscard]] bool has_executor() const
         {
 #ifdef KCENON_HAS_COMMON_SYSTEM
+            std::lock_guard<std::mutex> lock(mutex_);
             return executor_ != nullptr;
 #else
             return false;
@@ -257,12 +339,14 @@ namespace kcenon::container::async
         void clear_executor()
         {
 #ifdef KCENON_HAS_COMMON_SYSTEM
+            std::lock_guard<std::mutex> lock(mutex_);
             executor_ = nullptr;
 #endif
         }
 
     private:
         async_executor_context() = default;
+        mutable std::mutex mutex_;
         executor_ptr executor_{};
     };
 

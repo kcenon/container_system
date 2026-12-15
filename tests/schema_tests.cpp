@@ -838,6 +838,31 @@ TEST_F(SchemaTest, DeserializeWithSchema_OneOfValidation) {
 	EXPECT_EQ(target->get_validation_errors()[0].code, validation_codes::not_in_allowed_values);
 }
 
+TEST_F(SchemaTest, RangeValidationRejectsNaN) {
+	auto schema = container_schema()
+		.require("score", value_types::double_value)
+		.range("score", 0.0, 100.0);
+
+	container->set("score", std::numeric_limits<double>::quiet_NaN());
+
+	auto err = schema.validate(*container);
+	ASSERT_TRUE(err.has_value());
+	EXPECT_EQ(err->code, validation_codes::out_of_range);
+}
+
+TEST_F(SchemaTest, RangeValidationRejectsUnsignedOverflow) {
+	auto schema = container_schema()
+		.require("big", value_types::ullong_value)
+		.range("big", static_cast<int64_t>(-100), static_cast<int64_t>(100));
+
+	// Value > INT64_MAX must not wrap around to a negative number inside [-100, 100]
+	container->set("big", std::numeric_limits<unsigned long long>::max());
+
+	auto err = schema.validate(*container);
+	ASSERT_TRUE(err.has_value());
+	EXPECT_EQ(err->code, validation_codes::out_of_range);
+}
+
 // ============================================================================
 // Main
 // ============================================================================

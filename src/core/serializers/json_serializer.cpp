@@ -4,6 +4,7 @@
 
 #include <kcenon/container/serializers/json_serializer.h>
 #include <kcenon/container/container.h>
+#include <kcenon/container/error_codes.h>
 #include <kcenon/container/variant_helpers.h>
 #include "utilities/core/formatter.h"
 
@@ -23,7 +24,7 @@ json_serializer::serialize(const value_container& container) const noexcept
 	{
 		return kcenon::common::Result<std::vector<uint8_t>>(
 			kcenon::common::error_info{
-				-2,
+				error_codes::memory_allocation_failed,
 				"Memory allocation failed during JSON serialization",
 				"json_serializer"});
 	}
@@ -31,7 +32,7 @@ json_serializer::serialize(const value_container& container) const noexcept
 	{
 		return kcenon::common::Result<std::vector<uint8_t>>(
 			kcenon::common::error_info{
-				-1,
+				error_codes::serialization_failed,
 				std::string("JSON serialization failed: ") + e.what(),
 				"json_serializer"});
 	}
