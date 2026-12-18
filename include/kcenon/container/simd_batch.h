@@ -1,4 +1,4 @@
-// BSD 3-Clause License
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 // High-level SIMD-friendly batch container for trivially copyable types.
 // Renamed from typed_container.h for clarity (Issue #328).
