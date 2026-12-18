@@ -191,4 +191,4 @@ See [docs/ECOSYSTEM.md](docs/ECOSYSTEM.md) for the dependency matrix and [kcenon
 
 Contributions are welcome via Pull Request against the target branch; see [docs/contributing/CONTRIBUTING.md](docs/contributing/CONTRIBUTING.md) and open issues on [GitHub Issues](https://github.com/kcenon/container_system/issues).
 
-Licensed under the BSD 3-Clause License — see [LICENSE](LICENSE) for details.
+Licensed under the Apache-2.0 WITH LLVM-exception license — see [LICENSE](LICENSE) for details.

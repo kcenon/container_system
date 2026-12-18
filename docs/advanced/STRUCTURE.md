@@ -178,7 +178,7 @@ container_system/
 ├── 📄 .clang-tidy                          # Clang-tidy configuration
 ├── 📄 .cppcheck                            # Cppcheck configuration
 ├── 📄 .gitignore                           # Git ignore rules
-└── 📄 LICENSE                              # BSD 3-Clause License
+└── 📄 LICENSE                              # Apache-2.0 WITH LLVM-exception
 ```
 
 ---
@@ -697,6 +697,6 @@ SANITIZER_TEST_RESULTS.kr.md            # Korean sanitizer results
 ---
 
 **Maintainer:** kcenon@naver.com
-**License:** BSD 3-Clause
+**License:** Apache-2.0 WITH LLVM-exception
 **Version:** 0.1.0.0
 **Last Updated:** 2025-10-22

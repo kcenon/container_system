@@ -174,7 +174,7 @@ container_system/
 ├── 📄 CMakeLists.txt               # Main build configuration
 ├── 📄 vcpkg.json                   # Dependency manifest
 ├── 📄 .gitignore                   # Git ignore rules
-├── 📄 LICENSE                      # BSD 3-Clause license
+├── 📄 LICENSE                      # Apache-2.0 WITH LLVM-exception license
 ├── 📄 README.md                    # Main README
 └── 📄 README.kr.md                 # Korean README
 ```
