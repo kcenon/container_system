@@ -194,4 +194,4 @@ You can adjust benchmark parameters by modifying the constants in `performance_b
 - Examine the sample source code for implementation details
 
 ## License
-These samples are provided under the same BSD 3-Clause License as the Container System project.
+These samples are provided under the same Apache-2.0 WITH LLVM-exception as the Container System project.

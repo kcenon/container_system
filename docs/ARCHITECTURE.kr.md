@@ -513,6 +513,6 @@ Container System 아키텍처는 다음을 위해 설계되었습니다:
 ---
 
 **유지 관리자:** kcenon@naver.com
-**라이선스:** BSD 3-Clause
+**라이선스:** Apache-2.0 WITH LLVM-exception
 **버전:** 1.0.0
 **최종 업데이트:** 2025-10-22
