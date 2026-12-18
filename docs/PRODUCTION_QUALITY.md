@@ -709,10 +709,10 @@ python scripts/compare_benchmarks.py \
 
 ### License Compliance
 
-**Project License**: BSD 3-Clause
+**Project License**: Apache-2.0 WITH LLVM-exception
 
 **Dependency Licenses** (All Compatible):
-- utilities_module: BSD 3-Clause
+- utilities_module: Apache-2.0 WITH LLVM-exception
 - nlohmann_json: MIT
 - pugixml: MIT
 - googletest: BSD 3-Clause

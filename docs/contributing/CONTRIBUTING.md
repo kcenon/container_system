@@ -8,7 +8,7 @@ project: "container_system"
 category: "PROJ"
 ---
 
-<!-- BSD 3-Clause License
+<!-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
      Copyright (c) 2025, kcenon
      See the LICENSE file in the project root for full license information. -->
 
@@ -247,7 +247,7 @@ Result<std::string> serialize(const T& value);
 
 4. **License Header**: Ensure files have correct license header
    ```cpp
-   // BSD 3-Clause License
+   // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
    // Copyright (c) 2025, kcenon
    // See the LICENSE file in the project root for full license information.
    ```
@@ -306,7 +306,7 @@ All submissions are reviewed based on:
 
 ## License
 
-By submitting code to container_system, you agree that your contributions will be licensed under the BSD 3-Clause License. See LICENSE file for details.
+By submitting code to container_system, you agree that your contributions will be licensed under the Apache-2.0 WITH LLVM-exception license. See LICENSE file for details.
 
 ---
 

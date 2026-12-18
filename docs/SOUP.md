@@ -29,7 +29,7 @@ category: "PROJ"
 
 | ID | Name | Manufacturer | Version | License | Usage | Safety Class | Known Anomalies |
 |----|------|-------------|---------|---------|-------|-------------|-----------------|
-| INT-001 | [common_system](https://github.com/kcenon/common_system) | kcenon | Latest (vcpkg / source) | BSD-3-Clause | Result&lt;T&gt; pattern, error handling primitives, interfaces | B | None |
+| INT-001 | [common_system](https://github.com/kcenon/common_system) | kcenon | Latest (vcpkg / source) | Apache-2.0 WITH LLVM-exception | Result&lt;T&gt; pattern, error handling primitives, interfaces | B | None |
 
 ---
 
@@ -134,6 +134,7 @@ When updating any SOUP dependency:
 | License | Count | Copyleft | Obligation |
 |---------|-------|----------|------------|
 | MIT | 1 | No | Include copyright notice |
+| Apache-2.0 WITH LLVM-exception | 1 | No | Include license + NOTICE + copyright notice (LLVM exception) |
 | BSD-3-Clause | 2 | No | Include copyright + no-endorsement clause |
 | Apache-2.0 | 2 | No | Include license + NOTICE file |
 | GPL-2.0 | 1 | Yes | Build tool only; not linked or distributed |

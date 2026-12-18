@@ -356,4 +356,4 @@ When adding new integration tests:
 
 ## License
 
-BSD 3-Clause License (see project root LICENSE file)
+Apache-2.0 WITH LLVM-exception (see project root LICENSE file)

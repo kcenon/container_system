@@ -322,4 +322,4 @@ cd build
 
 ## License
 
-BSD 3-Clause License. See LICENSE file for details.
+Apache-2.0 WITH LLVM-exception. See LICENSE file for details.
