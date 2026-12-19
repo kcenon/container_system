@@ -91,6 +91,7 @@ set(TEST_SOURCES
     iterator_tests.cpp
     allocator_adapter_tests.cpp
     message_container_serialization_tests.cpp
+    tier1_regression_tests.cpp
 )
 
 # Add async tests if coroutines are enabled

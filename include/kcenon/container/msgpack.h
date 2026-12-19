@@ -28,6 +28,7 @@
 
 #include <vector>
 #include <cstdint>
+#include <span>
 #include <string>
 #include <string_view>
 #include <cstring>
@@ -385,6 +386,11 @@ namespace kcenon::container
 		}
 
 		explicit msgpack_decoder(const std::vector<uint8_t>& data)
+			: data_(data.data()), size_(data.size()), offset_(0)
+		{
+		}
+
+		explicit msgpack_decoder(std::span<const uint8_t> data)
 			: data_(data.data()), size_(data.size()), offset_(0)
 		{
 		}

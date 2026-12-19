@@ -79,6 +79,9 @@ namespace kcenon::container
             thread_slot_ref().epoch.store(
                 global_epoch_.load(std::memory_order_acquire),
                 std::memory_order_release);
+            // Enforce StoreLoad ordering on weakly-ordered architectures (e.g. ARM64)
+            // so subsequent reader loads cannot execute before the epoch store is visible.
+            std::atomic_thread_fence(std::memory_order_seq_cst);
         }
 
         /**
@@ -119,7 +122,7 @@ namespace kcenon::container
             uint64_t epoch = global_epoch_.load(std::memory_order_relaxed);
             size_t bucket = epoch % NUM_EPOCHS;
 
-            std::lock_guard<std::mutex> lock(retire_mutex_[bucket]);
+            std::lock_guard<std::mutex> lock(retire_mutex_[bucket].m);
             retired_[bucket].emplace_back(ptr, std::move(deleter));
         }
 
@@ -157,7 +160,7 @@ namespace kcenon::container
             }
 
             // Advance epoch
-            uint64_t current = global_epoch_.fetch_add(1, std::memory_order_acq_rel);
+            uint64_t current = global_epoch_.fetch_add(1, std::memory_order_seq_cst);
 
             // Calculate which epoch is safe to collect
             // We need 2 epoch advances before an epoch is safe
@@ -166,6 +169,9 @@ namespace kcenon::container
             }
 
             uint64_t safe_epoch = current - 2;
+
+            // Ensure epoch advancement is visible before scanning reader slots.
+            std::atomic_thread_fence(std::memory_order_seq_cst);
 
             // Re-check active readers after advancing to guarantee no thread is
             // still accessing objects retired in safe_epoch or earlier.
@@ -178,7 +184,7 @@ namespace kcenon::container
 
             std::vector<std::pair<void*, std::function<void(void*)>>> to_delete;
             {
-                std::lock_guard<std::mutex> lock(retire_mutex_[bucket]);
+                std::lock_guard<std::mutex> lock(retire_mutex_[bucket].m);
                 to_delete = std::move(retired_[bucket]);
                 retired_[bucket].clear();
             }
@@ -207,7 +213,7 @@ namespace kcenon::container
             for (size_t i = 0; i < NUM_EPOCHS; ++i) {
                 std::vector<std::pair<void*, std::function<void(void*)>>> to_delete;
                 {
-                    std::lock_guard<std::mutex> lock(retire_mutex_[i]);
+                    std::lock_guard<std::mutex> lock(retire_mutex_[i].m);
                     to_delete = std::move(retired_[i]);
                     retired_[i].clear();
                 }
@@ -257,7 +263,7 @@ namespace kcenon::container
         [[nodiscard]] size_t pending_count() const {
             size_t total = 0;
             for (size_t i = 0; i < NUM_EPOCHS; ++i) {
-                std::lock_guard<std::mutex> lock(retire_mutex_[i]);
+                std::lock_guard<std::mutex> lock(retire_mutex_[i].m);
                 total += retired_[i].size();
             }
             return total;
@@ -282,9 +288,13 @@ namespace kcenon::container
             force_gc();
         }
 
-        struct thread_slot {
+        struct alignas(64) thread_slot {
             std::atomic<uint64_t> epoch{INACTIVE};
             std::atomic<bool> alive{true};
+        };
+
+        struct alignas(64) aligned_mutex {
+            std::mutex m;
         };
 
         struct thread_slot_guard {
@@ -334,14 +344,14 @@ namespace kcenon::container
             return *guard.slot;
         }
 
-        std::atomic<uint64_t> global_epoch_{0};
-        std::atomic<size_t> gc_count_{0};
-        std::atomic<size_t> reclaimed_count_{0};
+        alignas(64) std::atomic<uint64_t> global_epoch_{0};
+        alignas(64) std::atomic<size_t> gc_count_{0};
+        alignas(64) std::atomic<size_t> reclaimed_count_{0};
 
-        mutable std::mutex slots_mutex_;
+        alignas(64) mutable std::mutex slots_mutex_;
         std::vector<std::shared_ptr<thread_slot>> slots_;
 
-        mutable std::array<std::mutex, NUM_EPOCHS> retire_mutex_;
+        mutable std::array<aligned_mutex, NUM_EPOCHS> retire_mutex_;
         std::array<std::vector<std::pair<void*, std::function<void(void*)>>>, NUM_EPOCHS> retired_;
     };
 
