@@ -21,9 +21,13 @@
 #include <wchar.h>
 
 #include <cctype>
+#include <cerrno>
 #include <charconv>
+#include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <sstream>
+#include <type_traits>
 #include <unordered_set>
 
 namespace kcenon::container
@@ -239,7 +243,12 @@ namespace kcenon::container
 		}
 
 		template<typename T>
-		[[nodiscard]] bool parse_float_sv(std::string_view sv, T& out) noexcept
+		concept has_float_from_chars = requires(const char* a, const char* b, T& v) {
+			std::from_chars(a, b, v);
+		};
+
+		template<typename T>
+		[[nodiscard]] bool parse_float_sv(std::string_view sv, T& out)
 		{
 			while (!sv.empty() && std::isspace(static_cast<unsigned char>(sv.back())) != 0) {
 				sv.remove_suffix(1);
@@ -247,10 +256,41 @@ namespace kcenon::container
 			if (sv.empty()) {
 				return false;
 			}
-			const char* begin = sv.data();
-			const char* end = begin + sv.size();
-			auto [ptr, ec] = std::from_chars(begin, end, out);
-			return ec == std::errc{} && ptr == end;
+			if constexpr (has_float_from_chars<T>) {
+				const char* begin = sv.data();
+				const char* end = begin + sv.size();
+				auto [ptr, ec] = std::from_chars(begin, end, out);
+				return ec == std::errc{} && ptr == end;
+			} else {
+				if (std::isspace(static_cast<unsigned char>(sv.front())) != 0) {
+					return false;
+				}
+				char stack_buf[128];
+				std::string heap_buf;
+				const char* cstr = stack_buf;
+				if (sv.size() < sizeof(stack_buf)) {
+					std::memcpy(stack_buf, sv.data(), sv.size());
+					stack_buf[sv.size()] = '\0';
+				} else {
+					heap_buf.assign(sv);
+					cstr = heap_buf.c_str();
+				}
+				errno = 0;
+				char* endptr = nullptr;
+				T parsed{};
+				if constexpr (std::is_same_v<T, float>) {
+					parsed = std::strtof(cstr, &endptr);
+				} else if constexpr (std::is_same_v<T, double>) {
+					parsed = std::strtod(cstr, &endptr);
+				} else {
+					parsed = std::strtold(cstr, &endptr);
+				}
+				if (errno == ERANGE || endptr != cstr + sv.size()) {
+					return false;
+				}
+				out = parsed;
+				return true;
+			}
 		}
 
 		void append_int_to(std::string& out, long long v)
