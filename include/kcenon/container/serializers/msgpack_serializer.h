@@ -59,6 +59,12 @@ namespace kcenon::container
 		{
 			return "MessagePack";
 		}
+
+	private:
+#if CONTAINER_HAS_RESULT
+		static std::vector<uint8_t> serialize_container_impl(
+			const value_container& container, size_t depth = 0);
+#endif
 	};
 
 } // namespace kcenon::container

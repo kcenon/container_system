@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 #include <kcenon/container/value_store.h>
+#include <span>
 #include <stdexcept>
 #include <cstring>
 #include <string>
@@ -94,13 +95,30 @@ value value_from_json(const std::string& key, const nlohmann::json& node) {
 #endif
 
 void value_store::add(const std::string& key, value val) {
+    add(std::string_view(key), std::move(val));
+}
+
+void value_store::add(std::string_view key, value val) {
     // Always acquire lock to eliminate TOCTOU vulnerability (see #190)
     std::unique_lock lock(mutex_);
-    values_[key] = std::move(val);
+    auto it = values_.find(key);
+    if (it != values_.end()) {
+        it->second = std::move(val);
+    } else {
+        values_.emplace(std::string(key), std::move(val));
+    }
     write_count_.fetch_add(1, std::memory_order_relaxed);
 }
 
+void value_store::add(const char* key, value val) {
+    add(key ? std::string_view(key) : std::string_view{}, std::move(val));
+}
+
 std::optional<value> value_store::get(const std::string& key) const {
+    return get(std::string_view(key));
+}
+
+std::optional<value> value_store::get(std::string_view key) const {
     // Always acquire lock to eliminate TOCTOU vulnerability (see #190)
     std::shared_lock lock(mutex_);
     auto it = values_.find(key);
@@ -111,13 +129,29 @@ std::optional<value> value_store::get(const std::string& key) const {
     return std::nullopt;
 }
 
+std::optional<value> value_store::get(const char* key) const {
+    return get(key ? std::string_view(key) : std::string_view{});
+}
+
 bool value_store::contains(const std::string& key) const {
+    return contains(std::string_view(key));
+}
+
+bool value_store::contains(std::string_view key) const {
     // Always acquire lock to eliminate TOCTOU vulnerability (see #190)
     std::shared_lock lock(mutex_);
     return values_.find(key) != values_.end();
 }
 
+bool value_store::contains(const char* key) const {
+    return contains(key ? std::string_view(key) : std::string_view{});
+}
+
 bool value_store::remove(const std::string& key) {
+    return remove(std::string_view(key));
+}
+
+bool value_store::remove(std::string_view key) {
     // Always acquire lock to eliminate TOCTOU vulnerability (see #190)
     std::unique_lock lock(mutex_);
     auto it = values_.find(key);
@@ -126,6 +160,10 @@ bool value_store::remove(const std::string& key) {
         return true;
     }
     return false;
+}
+
+bool value_store::remove(const char* key) {
+    return remove(key ? std::string_view(key) : std::string_view{});
 }
 
 void value_store::clear() {
@@ -153,7 +191,9 @@ std::string value_store::serialize() const {
 std::string value_store::serialize_impl() const {
     read_count_.fetch_add(1, std::memory_order_relaxed);
 
-    std::string result = "{";
+    std::string result;
+    result.reserve(2 + values_.size() * 48);
+    result += "{";
     bool first = true;
 
     for (const auto& [key, val] : values_) {
@@ -192,6 +232,7 @@ std::vector<uint8_t> value_store::serialize_binary_impl() const {
     read_count_.fetch_add(1, std::memory_order_relaxed);
 
     std::vector<uint8_t> result;
+    result.reserve(1 + sizeof(uint32_t) + values_.size() * 40);
 
     // Version byte for future compatibility
     constexpr uint8_t version = 1;
@@ -245,7 +286,7 @@ void value_store::deserialize_into(value_store& store, std::string_view json_dat
     }
 
     // Parse into a temporary map so a malformed input leaves the target unmodified
-    std::unordered_map<std::string, value> parsed;
+    std::unordered_map<std::string, value, StringHash, std::equal_to<>> parsed;
     for (auto it = json_obj.begin(); it != json_obj.end(); ++it) {
         parsed.emplace(it.key(), value_from_json(it.key(), it.value()));
     }
@@ -288,7 +329,7 @@ void value_store::deserialize_binary_into(value_store& store,
     offset += sizeof(count);
 
     // Parse into a temporary map so a malformed input leaves the target unmodified
-    std::unordered_map<std::string, value> parsed;
+    std::unordered_map<std::string, value, StringHash, std::equal_to<>> parsed;
 
     // Read each key-value pair
     for (uint32_t i = 0; i < count; ++i) {
@@ -321,12 +362,11 @@ void value_store::deserialize_binary_into(value_store& store,
             throw std::runtime_error("value_store::deserialize_binary() - truncated value data");
         }
 
-        // Deserialize value
-        std::vector<uint8_t> value_data(binary_data.begin() + offset,
-                                        binary_data.begin() + offset + value_len);
+        // Deserialize value without copying into a temporary vector
+        std::span<const uint8_t> value_span(binary_data.data() + offset, value_len);
         offset += value_len;
 
-        auto value_opt = value::deserialize(value_data);
+        auto value_opt = value::deserialize(value_span);
         if (value_opt) {
             parsed[key] = std::move(*value_opt);
         } else {
@@ -452,11 +492,10 @@ value_store::deserialize_binary_result(const std::vector<uint8_t>& binary_data) 
                         "container_system"});
             }
 
-            std::vector<uint8_t> value_data(binary_data.begin() + offset,
-                                            binary_data.begin() + offset + value_len);
+            std::span<const uint8_t> value_span(binary_data.data() + offset, value_len);
             offset += value_len;
 
-            auto value_opt = value::deserialize(value_data);
+            auto value_opt = value::deserialize(value_span);
             if (value_opt) {
                 store->values_[key] = std::move(*value_opt);
             } else {

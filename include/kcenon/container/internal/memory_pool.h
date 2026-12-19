@@ -9,6 +9,7 @@
  * Not wired into container_system by default; intended for experimentation.
  */
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -51,20 +52,30 @@ public:
         if (!p) return false;
         std::lock_guard<std::mutex> lock(mutex_);
 
-        // Validate pointer belongs to one of our pool chunks.
-        // This lightweight range check runs in all build modes to
-        // prevent free-list corruption from invalid deallocations.
-        bool found = false;
-        for (const auto& chunk : chunks_) {
-            std::uint8_t* chunk_start = chunk.get();
-            std::uint8_t* chunk_end = chunk_start + (block_size_ * blocks_per_chunk_);
-            if (reinterpret_cast<std::uint8_t*>(p) >= chunk_start &&
-                reinterpret_cast<std::uint8_t*>(p) < chunk_end) {
-                found = true;
-                break;
-            }
+        // Validate pointer belongs to one of our pool chunks in O(log chunks).
+        // Binary search sorted chunk bounds to prevent free-list corruption
+        // from invalid deallocations without scanning all chunks.
+        if (sorted_bounds_.empty()) {
+            return false;
         }
-        if (!found) {
+        auto* ptr = reinterpret_cast<std::uint8_t*>(p);
+        if (ptr < sorted_bounds_.front().start || ptr >= sorted_bounds_.back().end) {
+            return false;
+        }
+
+        auto it = std::upper_bound(
+            sorted_bounds_.begin(), sorted_bounds_.end(), ptr,
+            [](const std::uint8_t* target, const chunk_bound& bound) {
+                return target < bound.start;
+            });
+        if (it == sorted_bounds_.begin()) {
+            return false;
+        }
+        --it;
+        if (ptr >= it->end) {
+            return false;
+        }
+        if ((static_cast<std::size_t>(ptr - it->start) % block_size_) != 0) {
             return false;
         }
 
@@ -125,10 +136,25 @@ public:
     }
 
 private:
+    struct chunk_bound {
+        std::uint8_t* start;
+        std::uint8_t* end;
+    };
+
     void allocate_chunk_unlocked() {
-        std::unique_ptr<std::uint8_t[]> chunk(new std::uint8_t[block_size_ * blocks_per_chunk_]);
+        const std::size_t chunk_bytes = block_size_ * blocks_per_chunk_;
+        std::unique_ptr<std::uint8_t[]> chunk(new std::uint8_t[chunk_bytes]);
         std::uint8_t* base = chunk.get();
+        std::uint8_t* end = base + chunk_bytes;
+
+        auto bound_pos = std::upper_bound(
+            sorted_bounds_.begin(), sorted_bounds_.end(), base,
+            [](const std::uint8_t* addr, const chunk_bound& bound) {
+                return addr < bound.start;
+            });
+        sorted_bounds_.insert(bound_pos, chunk_bound{base, end});
         chunks_.push_back(std::move(chunk));
+
         // Build free list
         for (std::size_t i = 0; i < blocks_per_chunk_; ++i) {
             void* p = base + i * block_size_;
@@ -141,6 +167,7 @@ private:
     std::size_t block_size_;
     std::size_t blocks_per_chunk_;
     std::vector<std::unique_ptr<std::uint8_t[]>> chunks_;
+    std::vector<chunk_bound> sorted_bounds_;
     void* free_list_{nullptr};
     mutable std::mutex mutex_;  // Mutable to allow locking in const methods
     std::size_t allocated_count_{0};  // Track number of currently allocated blocks

@@ -6,6 +6,7 @@
 
 #include "value.h"
 #include <vector>
+#include <span>
 #include <string>
 #include <numeric>
 #include <algorithm>
@@ -106,9 +107,19 @@ namespace simd
         static float sum_floats(const std::vector<ValueVariant>& values);
 
         /**
+         * @brief Sum contiguous float span directly without copying
+         */
+        static float sum_floats(std::span<const float> data) noexcept;
+
+        /**
          * @brief Sum all double values in a container using SIMD
          */
         static double sum_doubles(const std::vector<ValueVariant>& values);
+
+        /**
+         * @brief Sum contiguous double span directly without copying
+         */
+        static double sum_doubles(std::span<const double> data) noexcept;
 
         /**
          * @brief Find minimum float value using SIMD
@@ -116,9 +127,19 @@ namespace simd
         static std::optional<float> min_float(const std::vector<ValueVariant>& values);
 
         /**
+         * @brief Find minimum float in contiguous span directly without copying
+         */
+        static std::optional<float> min_float(std::span<const float> data) noexcept;
+
+        /**
          * @brief Find maximum float value using SIMD
          */
         static std::optional<float> max_float(const std::vector<ValueVariant>& values);
+
+        /**
+         * @brief Find maximum float in contiguous span directly without copying
+         */
+        static std::optional<float> max_float(std::span<const float> data) noexcept;
 
         /**
          * @brief Compute average of numeric values
@@ -187,24 +208,28 @@ namespace simd
         static float sum_floats_avx2(const float* data, size_t count);
         static float min_float_avx2(const float* data, size_t count);
         static float max_float_avx2(const float* data, size_t count);
+        static double sum_doubles_avx2(const double* data, size_t count);
         #endif
 
         #if defined(HAS_SSE42) || defined(HAS_SSE2)
         static float sum_floats_sse(const float* data, size_t count);
         static float min_float_sse(const float* data, size_t count);
         static float max_float_sse(const float* data, size_t count);
+        static double sum_doubles_sse(const double* data, size_t count);
         #endif
 
         #if defined(HAS_ARM_NEON)
         static float sum_floats_neon(const float* data, size_t count);
         static float min_float_neon(const float* data, size_t count);
         static float max_float_neon(const float* data, size_t count);
+        static double sum_doubles_neon(const double* data, size_t count);
         #endif
 
         // Scalar fallbacks
         static float sum_floats_scalar(const float* data, size_t count);
         static float min_float_scalar(const float* data, size_t count);
         static float max_float_scalar(const float* data, size_t count);
+        static double sum_doubles_scalar(const double* data, size_t count);
     };
 
     /**
