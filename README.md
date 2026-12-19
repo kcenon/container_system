@@ -3,7 +3,6 @@
 [![Static Analysis](https://github.com/kcenon/container_system/actions/workflows/static-analysis.yml/badge.svg)](https://github.com/kcenon/container_system/actions/workflows/static-analysis.yml)
 [![Security Scan](https://github.com/kcenon/container_system/actions/workflows/osv-scanner.yml/badge.svg)](https://github.com/kcenon/container_system/actions/workflows/osv-scanner.yml)
 [![Documentation](https://github.com/kcenon/container_system/actions/workflows/build-Doxygen.yaml/badge.svg)](https://github.com/kcenon/container_system/actions/workflows/build-Doxygen.yaml)
-[![License](https://img.shields.io/github/license/kcenon/container_system)](LICENSE)
 
 # Container System
 
@@ -22,7 +21,7 @@ Benchmarks and measurement methodology are maintained separately in [docs/BENCHM
 - **16 Value Types** (`include/kcenon/container/value_types.h`): `null_value`, `bool_value`, `short_value`, `ushort_value`, `int_value`, `uint_value`, `long_value`, `ulong_value`, `llong_value`, `ullong_value`, `float_value`, `double_value`, `string_value`, `bytes_value`, `container_value`, `array_value`.
 - **Multiple Serialization Formats**: Binary, JSON, XML, and MessagePack via `value_container::serialize()`, `serialize_string()`, `deserialize()`, and `detect_format()`, with bounded deserialization depth (`#574`).
 - **Unified `Result<T>` Error Handling**: Integrates with `kcenon::common::Result<T>` and `VoidResult` (`common_system`).
-- **Concurrency & Memory Optimization**: Synchronized write wrapper (`thread_safe_container`), RCU-based lock-free reads (`rcu_value`, `epoch_manager`), custom `memory_pool` / `pool_allocator`, and zero-copy views (`get(key, as_view)`).
+- **Concurrency & Memory Optimization**: Synchronized write wrapper (`thread_safe_container`), RCU-based lock-free reads (`rcu_value`, `epoch_manager`), custom `memory_pool` / `pool_allocator`, and non-owning span views (`get(key, as_view)`).
 - **C++20 Modules (Experimental)**: Optional `kcenon::container_modules` target (`CONTAINER_BUILD_MODULES=ON`, CMake 3.28+).
 - **Isolated gRPC Subproject**: An optional standalone `grpc/` subproject (not built by the root `CMakeLists.txt`) uses gRPC 1.60.0 and protobuf 4.25.1.
 
@@ -178,7 +177,7 @@ See [docs/ECOSYSTEM.md](docs/ECOSYSTEM.md) for the dependency matrix and [kcenon
 | [Getting Started](docs/GETTING_STARTED.md) | Setup, CMake presets, and first build |
 | [Architecture](docs/ARCHITECTURE.md) | Minimal dependency architecture and internals |
 | [API Reference](docs/API_REFERENCE.md) | Public types, serialization, and error codes |
-| [Features](docs/FEATURES.md) | Detailed feature overview and thread-safety guarantees |
+| [Features](docs/FEATURES.md) | Detailed feature overview and thread-safety model |
 | [Benchmarks](docs/BENCHMARKS.md) | Reproducible benchmark suites and measurement methodology |
 | [Async Guide](docs/ASYNC_GUIDE.md) | C++20 coroutine `task<T>`, `generator<T>`, and `async_container` |
 | [Schema & Serialization Policy](docs/SERIALIZATION_SCHEMA_POLICY_GUIDE.md) | Schema validation and format selection |
