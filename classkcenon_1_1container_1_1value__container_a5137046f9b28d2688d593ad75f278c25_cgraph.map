@@ -1,0 +1,55 @@
+<map id="kcenon::container::value_container::from_msgpack_impl" name="kcenon::container::value_container::from_msgpack_impl">
+<area shape="rect" id="Node000001" title="Internal implementation for MessagePack deserialization." alt="" coords="5,530,170,592"/>
+<area shape="rect" id="Node000002" href="$classkcenon_1_1container_1_1msgpack__decoder.html#aaf1974b712ecdb737a9bdf15c2c97563" title="Check if at end of data." alt="" coords="244,5,412,50"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="90,529,106,425,133,285,150,214,170,150,192,97,216,61,232,49,229,54,220,64,196,100,175,152,156,215,138,286,111,425,96,530"/>
+<area shape="rect" id="Node000003" href="$classkcenon_1_1container_1_1metrics__manager.html#ae636bf31baad3c8bba0c0160bc319115" title="Get the singleton metrics instance." alt="" coords="246,75,410,119"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="86,529,91,450,109,343,126,286,148,230,178,177,216,130,234,117,231,122,220,134,182,180,153,232,131,288,115,344,97,451,91,530"/>
+<area shape="rect" id="Node000004" href="$classkcenon_1_1container_1_1value__container.html#a33b902642c2fb70ef20ab3af5ddcc04d" title="Reinitialize the entire container to defaults." alt="" coords="234,144,423,189"/>
+<area shape="poly" id="edge3_Node000001_Node000004" title=" " alt="" coords="89,530,99,464,121,377,137,331,158,286,184,244,216,206,231,195,229,200,220,210,189,247,163,289,142,333,126,379,104,465,94,530"/>
+<area shape="rect" id="Node000006" href="$classkcenon_1_1container_1_1metrics__manager.html#ac82ccd0364f4e8b2e0c3ba91becc6ea7" title="Check if metrics collection is enabled." alt="" coords="518,234,672,296"/>
+<area shape="poly" id="edge5_Node000001_Node000006" title=" " alt="" coords="88,530,97,467,118,389,135,349,156,311,183,277,216,249,250,232,285,220,323,213,361,211,436,217,505,233,500,235,435,222,361,216,323,218,287,225,252,236,219,254,187,281,161,314,140,352,123,391,103,469,94,530"/>
+<area shape="rect" id="Node000007" href="$classkcenon_1_1container_1_1metrics__manager.html#a03caac9a4799d6e02748887d56f25b0e" title="Create a scoped timer if metrics are enabled." alt="" coords="218,264,439,309"/>
+<area shape="poly" id="edge6_Node000001_Node000007" title=" " alt="" coords="95,529,111,482,135,426,170,369,192,342,216,319,224,315,221,320,219,323,196,346,175,372,140,428,116,484,100,530"/>
+<area shape="rect" id="Node000008" href="$classkcenon_1_1container_1_1msgpack__decoder.html#a990b0f6c7fdeece974c3bf8bd3d52599" title="Peek the type of the next value without consuming it." alt="" coords="221,333,436,378"/>
+<area shape="poly" id="edge8_Node000001_Node000008" title=" " alt="" coords="102,528,147,458,179,420,216,388,227,383,223,388,219,392,183,424,152,461,107,531"/>
+<area shape="rect" id="Node000009" href="$classkcenon_1_1container_1_1msgpack__decoder.html#afbe1ffbb1d2a05601ed715affb51c596" title="Read array header and return element count." alt="" coords="240,573,416,634"/>
+<area shape="poly" id="edge9_Node000001_Node000009" title=" " alt="" coords="169,573,227,584,222,587,171,578"/>
+<area shape="rect" id="Node000012" href="$classkcenon_1_1container_1_1msgpack__decoder.html#a3de850683628c1caaff3137429defc66" title="Read binary data." alt="" coords="240,658,416,720"/>
+<area shape="poly" id="edge12_Node000001_Node000012" title=" " alt="" coords="130,590,174,618,219,644,230,650,225,652,216,649,171,622,132,595"/>
+<area shape="rect" id="Node000013" href="$classkcenon_1_1container_1_1msgpack__decoder.html#aaebacc41fc8835d78fbb9703f946b68c" title="Read boolean value." alt="" coords="223,949,434,994"/>
+<area shape="poly" id="edge15_Node000001_Node000013" title=" " alt="" coords="91,590,103,661,124,750,140,798,161,845,187,889,220,928,233,941,227,941,216,932,183,892,156,848,135,800,119,752,98,661,91,595"/>
+<area shape="rect" id="Node000014" href="$classkcenon_1_1container_1_1msgpack__decoder.html#a937273c16059aa0c454073f9f13e130e" title="Read 64&#45;bit double." alt="" coords="240,813,416,874"/>
+<area shape="poly" id="edge16_Node000001_Node000014" title=" " alt="" coords="98,590,117,637,142,693,176,749,196,776,219,799,229,808,224,809,216,803,192,779,171,752,137,695,112,639,98,595"/>
+<area shape="rect" id="Node000016" href="$classkcenon_1_1container_1_1msgpack__decoder.html#a59da3048b94bfa0d1a767552ad269249" title="Read 32&#45;bit float." alt="" coords="488,847,701,891"/>
+<area shape="poly" id="edge20_Node000001_Node000016" title=" " alt="" coords="90,589,101,656,121,738,137,780,159,820,186,855,219,884,254,903,292,915,331,920,371,921,450,912,522,896,517,898,451,917,372,926,331,926,291,920,252,908,216,889,182,859,154,823,132,782,116,740,96,657,90,595"/>
+<area shape="rect" id="Node000017" href="$classkcenon_1_1container_1_1msgpack__decoder.html#ab46db8b778a17cae9fc8c90c12056074" title="Read signed integer." alt="" coords="228,744,428,789"/>
+<area shape="poly" id="edge21_Node000001_Node000017" title=" " alt="" coords="105,590,152,661,183,698,219,730,228,736,222,737,216,734,179,702,147,664,105,595"/>
+<area shape="rect" id="Node000018" href="$classkcenon_1_1container_1_1msgpack__decoder.html#a01c25a0aa0ca0861fd1e4c1726e564e0" title="Read map header and return element count." alt="" coords="240,402,416,464"/>
+<area shape="poly" id="edge25_Node000001_Node000018" title=" " alt="" coords="129,528,171,500,216,473,230,469,226,473,219,478,174,504,133,531"/>
+<area shape="rect" id="Node000019" href="$classkcenon_1_1container_1_1msgpack__decoder.html#a3082a28315b467cfcd4a92c71896597c" title="Read nil value." alt="" coords="229,1019,428,1063"/>
+<area shape="poly" id="edge28_Node000001_Node000019" title=" " alt="" coords="89,590,95,674,102,727,113,784,129,844,151,902,181,956,220,1005,223,1010,218,1009,216,1008,177,959,146,904,124,845,107,786,97,728,90,674,88,595"/>
+<area shape="rect" id="Node000020" href="$classkcenon_1_1container_1_1msgpack__decoder.html#a22b471e6c8e0556cb68d16b759447bfb" title="Read string value." alt="" coords="240,488,416,549"/>
+<area shape="poly" id="edge29_Node000001_Node000020" title=" " alt="" coords="168,544,226,535,223,539,172,549"/>
+<area shape="rect" id="Node000021" href="$classkcenon_1_1container_1_1msgpack__decoder.html#a2155ee3529d94d571b0c81cdf167e28f" title="Get remaining bytes." alt="" coords="222,1088,435,1133"/>
+<area shape="poly" id="edge32_Node000001_Node000021" title=" " alt="" coords="93,590,111,700,137,844,154,917,174,983,196,1037,220,1074,223,1079,218,1077,216,1077,191,1040,169,985,149,918,132,845,105,700,92,595"/>
+<area shape="rect" id="Node000005" href="$classkcenon_1_1container_1_1value__container.html#a1c086d671fcb111f801dad2084fe7c78" title="Clear all stored child values." alt="" coords="490,144,699,189"/>
+<area shape="poly" id="edge4_Node000004_Node000005" title=" " alt="" coords="422,164,477,165,473,168,425,169"/>
+<area shape="poly" id="edge7_Node000007_Node000006" title=" " alt="" coords="438,275,504,271,500,274,441,280"/>
+<area shape="rect" id="Node000010" href="$classkcenon_1_1container_1_1msgpack__decoder.html#a82243e4b076af4675a9da9ad2a29bc06" title=" " alt="" coords="487,556,702,601"/>
+<area shape="poly" id="edge10_Node000009_Node000010" title=" " alt="" coords="416,593,473,589,469,591,418,598"/>
+<area shape="rect" id="Node000011" href="$classkcenon_1_1container_1_1msgpack__decoder.html#a355827bea54052485659ad617baa484b" title=" " alt="" coords="750,641,966,686"/>
+<area shape="poly" id="edge11_Node000009_Node000011" title=" " alt="" coords="416,611,737,648,733,651,417,616"/>
+<area shape="poly" id="edge13_Node000012_Node000010" title=" " alt="" coords="410,656,438,644,531,606,527,609,440,649,413,660"/>
+<area shape="poly" id="edge14_Node000012_Node000011" title=" " alt="" coords="416,682,737,668,733,671,417,687"/>
+<area shape="rect" id="Node000015" href="$classkcenon_1_1container_1_1msgpack__decoder.html#adfb2c8071bbb96cb0de7ce150b81b02e" title=" " alt="" coords="487,777,702,822"/>
+<area shape="poly" id="edge17_Node000014_Node000015" title=" " alt="" coords="416,827,474,819,469,821,418,832"/>
+<area shape="poly" id="edge18_Node000014_Node000016" title=" " alt="" coords="417,849,476,857,471,858,418,855"/>
+<area shape="poly" id="edge19_Node000016_Node000011" title=" " alt="" coords="679,844,701,832,741,801,776,766,831,701,835,697,780,769,744,805,704,837,682,849"/>
+<area shape="poly" id="edge22_Node000017_Node000010" title=" " alt="" coords="414,741,438,729,475,703,510,672,565,615,569,611,514,675,479,707,440,734,417,746"/>
+<area shape="poly" id="edge23_Node000017_Node000011" title=" " alt="" coords="428,744,737,686,733,689,430,750"/>
+<area shape="poly" id="edge24_Node000017_Node000015" title=" " alt="" coords="428,776,474,783,469,785,430,781"/>
+<area shape="poly" id="edge26_Node000018_Node000010" title=" " alt="" coords="415,462,440,473,500,508,554,546,548,547,497,513,438,478,416,467"/>
+<area shape="poly" id="edge27_Node000018_Node000011" title=" " alt="" coords="416,434,483,440,556,453,632,474,704,505,744,532,780,564,835,629,830,629,776,568,740,536,701,510,630,479,555,459,482,446,418,439"/>
+<area shape="poly" id="edge30_Node000020_Node000010" title=" " alt="" coords="416,536,480,551,475,553,418,541"/>
+<area shape="poly" id="edge31_Node000020_Node000011" title=" " alt="" coords="416,508,481,506,554,510,630,520,703,541,739,559,773,581,828,630,823,630,770,585,737,563,701,546,629,526,554,515,481,511,418,513"/>
+</map>

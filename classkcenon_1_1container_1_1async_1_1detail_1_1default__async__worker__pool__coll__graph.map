@@ -1,0 +1,18 @@
+<map id="kcenon::container::async::detail::default_async_worker_pool" name="kcenon::container::async::detail::default_async_worker_pool">
+<area shape="rect" id="Node000001" title="Bounded shared worker pool for coroutine async operations." alt="" coords="108,434,288,686"/>
+<area shape="rect" id="Node000002" title=" " alt="" coords="5,288,86,361"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="68,358,110,420,105,421,68,363"/>
+<area shape="rect" id="Node000003" title=" " alt="" coords="110,280,285,369"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="199,367,200,418,195,417,197,372"/>
+<area shape="rect" id="Node000004" title=" " alt="" coords="153,143,269,215"/>
+<area shape="poly" id="edge3_Node000003_Node000004" title=" " alt="" coords="197,227,197,239,196,281,191,280,192,239,196,232"/>
+<area shape="rect" id="Node000005" title=" " alt="" coords="272,5,291,78"/>
+<area shape="poly" id="edge4_Node000004_Node000005" title=" " alt="" coords="271,60,249,103,236,129,232,126,245,100,274,55"/>
+<area shape="rect" id="Node000008" title=" " alt="" coords="311,143,428,215"/>
+<area shape="poly" id="edge8_Node000008_Node000005" title=" " alt="" coords="291,53,325,100,343,128,337,128,321,103,291,58"/>
+<area shape="rect" id="Node000006" title=" " alt="" coords="313,288,493,361"/>
+<area shape="poly" id="edge5_Node000001_Node000006" title=" " alt="" coords="375,359,300,447,296,443,371,362"/>
+<area shape="rect" id="Node000007" title=" " alt="" coords="497,143,578,215"/>
+<area shape="poly" id="edge6_Node000006_Node000007" title=" " alt="" coords="525,213,498,258,475,280,471,276,494,254,521,217"/>
+<area shape="poly" id="edge7_Node000006_Node000008" title=" " alt="" coords="382,227,398,290,392,288,380,232"/>
+</map>

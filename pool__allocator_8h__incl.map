@@ -1,0 +1,31 @@
+<map id="include/kcenon/container/internal/pool_allocator.h" name="include/kcenon/container/internal/pool_allocator.h">
+<area shape="rect" id="Node000001" title="Thread&#45;local memory pool allocator for value_container." alt="" coords="334,5,519,50"/>
+<area shape="rect" id="Node000002" href="$memory__pool_8h.html" title=" " alt="" coords="166,98,290,126"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="376,50,275,94,273,89,371,52"/>
+<area shape="rect" id="Node000003" title=" " alt="" coords="5,174,75,201"/>
+<area shape="poly" id="edge10_Node000001_Node000003" title=" " alt="" coords="332,39,235,61,184,78,135,100,93,130,61,164,58,160,90,126,132,96,182,73,234,56,337,37"/>
+<area shape="rect" id="Node000004" title=" " alt="" coords="99,174,165,201"/>
+<area shape="poly" id="edge11_Node000001_Node000004" title=" " alt="" coords="332,43,229,68,185,83,156,100,147,113,141,127,134,160,130,157,135,126,142,110,153,96,183,78,228,62,337,41"/>
+<area shape="rect" id="Node000009" title=" " alt="" coords="314,98,369,126"/>
+<area shape="poly" id="edge8_Node000001_Node000009" title=" " alt="" coords="407,49,368,89,365,85,402,52"/>
+<area shape="rect" id="Node000010" title=" " alt="" coords="394,98,460,126"/>
+<area shape="poly" id="edge9_Node000001_Node000010" title=" " alt="" coords="428,48,429,84,424,81,425,52"/>
+<area shape="rect" id="Node000011" title=" " alt="" coords="484,98,542,126"/>
+<area shape="poly" id="edge12_Node000001_Node000011" title=" " alt="" coords="450,48,491,88,486,87,449,53"/>
+<area shape="rect" id="Node000012" title=" " alt="" coords="566,98,615,126"/>
+<area shape="poly" id="edge13_Node000001_Node000012" title=" " alt="" coords="471,48,555,92,550,92,470,53"/>
+<area shape="rect" id="Node000013" title=" " alt="" coords="638,98,730,126"/>
+<area shape="poly" id="edge14_Node000001_Node000013" title=" " alt="" coords="495,48,631,93,626,93,495,53"/>
+<area shape="rect" id="Node000014" title=" " alt="" coords="754,98,814,126"/>
+<area shape="poly" id="edge15_Node000001_Node000014" title=" " alt="" coords="520,45,742,97,736,98,519,50"/>
+<area shape="poly" id="edge2_Node000002_Node000003" title=" " alt="" coords="195,129,88,170,86,165,193,124"/>
+<area shape="poly" id="edge3_Node000002_Node000004" title=" " alt="" coords="213,125,162,166,160,162,208,127"/>
+<area shape="rect" id="Node000005" title=" " alt="" coords="398,174,460,201"/>
+<area shape="poly" id="edge4_Node000002_Node000005" title=" " alt="" coords="264,124,386,169,381,170,264,129"/>
+<area shape="rect" id="Node000006" title=" " alt="" coords="484,174,548,201"/>
+<area shape="poly" id="edge5_Node000002_Node000006" title=" " alt="" coords="284,124,472,172,467,174,283,129"/>
+<area shape="rect" id="Node000007" title=" " alt="" coords="188,174,265,201"/>
+<area shape="poly" id="edge6_Node000002_Node000007" title=" " alt="" coords="230,124,229,159,225,157,226,128"/>
+<area shape="rect" id="Node000008" title=" " alt="" coords="289,174,375,201"/>
+<area shape="poly" id="edge7_Node000002_Node000008" title=" " alt="" coords="247,124,304,165,299,165,246,129"/>
+</map>

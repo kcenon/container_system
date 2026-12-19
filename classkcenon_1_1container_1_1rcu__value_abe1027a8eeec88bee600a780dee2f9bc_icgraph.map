@@ -1,0 +1,9 @@
+<map id="kcenon::container::rcu_value::load_current" name="kcenon::container::rcu_value::load_current">
+<area shape="rect" id="Node000001" title=" " alt="" coords="212,75,385,119"/>
+<area shape="rect" id="Node000002" href="$classkcenon_1_1container_1_1rcu__value.html#a243231a8fd198567b81ee8c979af5321" title="Check if the value has been initialized." alt="" coords="5,5,164,50"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="211,70,156,53,156,48,216,68"/>
+<area shape="rect" id="Node000003" href="$classkcenon_1_1container_1_1rcu__value.html#aaa6dac1f753f15554775e0c511ac4c47" title="Copy assignment operator." alt="" coords="5,75,164,119"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="194,98,165,100,164,94,199,96"/>
+<area shape="rect" id="Node000004" href="$classkcenon_1_1container_1_1rcu__value.html#a79c02baa4faaa3b54a331d2d3877b9cf" title="Lock&#45;free read &#45; returns current snapshot." alt="" coords="12,144,157,189"/>
+<area shape="poly" id="edge3_Node000001_Node000004" title=" " alt="" coords="216,124,157,146,155,141,210,125"/>
+</map>
