@@ -53,6 +53,15 @@ namespace simd
         return max_val;
     }
 
+    double simd_processor::sum_doubles_scalar(const double* data, size_t count)
+    {
+        double sum = 0.0;
+        for (size_t i = 0; i < count; ++i) {
+            sum += data[i];
+        }
+        return sum;
+    }
+
 #if defined(HAS_AVX512)
     __attribute__((target("avx512f")))
     float simd_processor::sum_floats_avx512(const float* data, size_t count)
@@ -236,6 +245,33 @@ namespace simd
         
         return max_val;
     }
+
+    __attribute__((target("avx2")))
+    double simd_processor::sum_doubles_avx2(const double* data, size_t count)
+    {
+        __m256d sum_vec = _mm256_setzero_pd();
+        size_t simd_end = count - (count % 4);
+
+        // Process 4 doubles at a time
+        for (size_t i = 0; i < simd_end; i += 4) {
+            __m256d vec = _mm256_loadu_pd(&data[i]);
+            sum_vec = _mm256_add_pd(sum_vec, vec);
+        }
+
+        // Horizontal sum of 4 doubles
+        __m128d low = _mm256_castpd256_pd128(sum_vec);
+        __m128d high = _mm256_extractf128_pd(sum_vec, 1);
+        __m128d sum128 = _mm_add_pd(low, high);
+        __m128d shuf = _mm_unpackhi_pd(sum128, sum128);
+        double sum = _mm_cvtsd_f64(_mm_add_sd(sum128, shuf));
+
+        // Handle remaining elements
+        for (size_t i = simd_end; i < count; ++i) {
+            sum += data[i];
+        }
+
+        return sum;
+    }
 #endif
 
 #if defined(HAS_X86_SIMD) && (defined(HAS_SSE2) || defined(HAS_SSE42))
@@ -322,6 +358,27 @@ namespace simd
         
         return max_val;
     }
+
+    __attribute__((target("sse2")))
+    double simd_processor::sum_doubles_sse(const double* data, size_t count)
+    {
+        __m128d sum_vec = _mm_setzero_pd();
+        size_t simd_end = count - (count % 2);
+
+        for (size_t i = 0; i < simd_end; i += 2) {
+            __m128d vec = _mm_loadu_pd(&data[i]);
+            sum_vec = _mm_add_pd(sum_vec, vec);
+        }
+
+        __m128d high = _mm_unpackhi_pd(sum_vec, sum_vec);
+        double sum = _mm_cvtsd_f64(_mm_add_sd(sum_vec, high));
+
+        for (size_t i = simd_end; i < count; ++i) {
+            sum += data[i];
+        }
+
+        return sum;
+    }
 #endif
 
 #if defined(HAS_ARM_NEON)
@@ -405,98 +462,202 @@ namespace simd
         
         return max_val;
     }
+
+    double simd_processor::sum_doubles_neon(const double* data, size_t count)
+    {
+#if defined(__aarch64__) || defined(_M_ARM64)
+        float64x2_t sum_vec = vdupq_n_f64(0.0);
+        size_t simd_end = count - (count % 2);
+
+        for (size_t i = 0; i < simd_end; i += 2) {
+            float64x2_t vec = vld1q_f64(&data[i]);
+            sum_vec = vaddq_f64(sum_vec, vec);
+        }
+
+        double sum = vgetq_lane_f64(sum_vec, 0) + vgetq_lane_f64(sum_vec, 1);
+
+        for (size_t i = simd_end; i < count; ++i) {
+            sum += data[i];
+        }
+
+        return sum;
+#else
+        return sum_doubles_scalar(data, count);
+#endif
+    }
 #endif
 
     // Main interface implementations
+    float simd_processor::sum_floats(std::span<const float> data) noexcept
+    {
+        if (data.empty()) {
+            return 0.0f;
+        }
+        #if defined(HAS_AVX512)
+            return sum_floats_avx512(data.data(), data.size());
+        #elif defined(HAS_AVX2)
+            return sum_floats_avx2(data.data(), data.size());
+        #elif defined(HAS_X86_SIMD) && (defined(HAS_SSE2) || defined(HAS_SSE42))
+            return sum_floats_sse(data.data(), data.size());
+        #elif defined(HAS_ARM_NEON)
+            return sum_floats_neon(data.data(), data.size());
+        #else
+            return sum_floats_scalar(data.data(), data.size());
+        #endif
+    }
+
     float simd_processor::sum_floats(const std::vector<ValueVariant>& values)
     {
-        // Extract float values
-        std::vector<float> floats;
-        floats.reserve(values.size());
-        
+        alignas(32) float batch[256];
+        size_t count = 0;
+        float total = 0.0f;
+
         for (const auto& val : values) {
             if (auto* f = std::get_if<float>(&val)) {
-                floats.push_back(*f);
+                batch[count++] = *f;
+                if (count == 256) {
+                    total += sum_floats(std::span<const float>(batch, count));
+                    count = 0;
+                }
             }
         }
-        
-        if (floats.empty()) return 0.0f;
 
+        if (count > 0) {
+            total += sum_floats(std::span<const float>(batch, count));
+        }
+        return total;
+    }
+
+    double simd_processor::sum_doubles(std::span<const double> data) noexcept
+    {
+        if (data.empty()) {
+            return 0.0;
+        }
         #if defined(HAS_AVX512)
-            return sum_floats_avx512(floats.data(), floats.size());
+            return sum_doubles_avx512(data.data(), data.size());
         #elif defined(HAS_AVX2)
-            return sum_floats_avx2(floats.data(), floats.size());
+            return sum_doubles_avx2(data.data(), data.size());
         #elif defined(HAS_X86_SIMD) && (defined(HAS_SSE2) || defined(HAS_SSE42))
-            return sum_floats_sse(floats.data(), floats.size());
+            return sum_doubles_sse(data.data(), data.size());
         #elif defined(HAS_ARM_NEON)
-            return sum_floats_neon(floats.data(), floats.size());
+            return sum_doubles_neon(data.data(), data.size());
         #else
-            return sum_floats_scalar(floats.data(), floats.size());
+            return sum_doubles_scalar(data.data(), data.size());
         #endif
     }
 
     double simd_processor::sum_doubles(const std::vector<ValueVariant>& values)
     {
-        // For now, use scalar implementation for doubles
-        double sum = 0.0;
+        alignas(32) double batch[256];
+        size_t count = 0;
+        double total = 0.0;
+
         for (const auto& val : values) {
             if (auto* d = std::get_if<double>(&val)) {
-                sum += *d;
+                batch[count++] = *d;
+                if (count == 256) {
+                    total += sum_doubles(std::span<const double>(batch, count));
+                    count = 0;
+                }
             }
         }
-        return sum;
+
+        if (count > 0) {
+            total += sum_doubles(std::span<const double>(batch, count));
+        }
+        return total;
+    }
+
+    std::optional<float> simd_processor::min_float(std::span<const float> data) noexcept
+    {
+        if (data.empty()) {
+            return std::nullopt;
+        }
+        #if defined(HAS_AVX512)
+            return min_float_avx512(data.data(), data.size());
+        #elif defined(HAS_AVX2)
+            return min_float_avx2(data.data(), data.size());
+        #elif defined(HAS_X86_SIMD) && (defined(HAS_SSE2) || defined(HAS_SSE42))
+            return min_float_sse(data.data(), data.size());
+        #elif defined(HAS_ARM_NEON)
+            return min_float_neon(data.data(), data.size());
+        #else
+            return min_float_scalar(data.data(), data.size());
+        #endif
     }
 
     std::optional<float> simd_processor::min_float(const std::vector<ValueVariant>& values)
     {
-        std::vector<float> floats;
-        floats.reserve(values.size());
-        
+        alignas(32) float batch[256];
+        size_t count = 0;
+        std::optional<float> result;
+
         for (const auto& val : values) {
             if (auto* f = std::get_if<float>(&val)) {
-                floats.push_back(*f);
+                batch[count++] = *f;
+                if (count == 256) {
+                    auto batch_min = min_float(std::span<const float>(batch, count));
+                    if (batch_min && (!result || *batch_min < *result)) {
+                        result = *batch_min;
+                    }
+                    count = 0;
+                }
             }
         }
-        
-        if (floats.empty()) return std::nullopt;
 
+        if (count > 0) {
+            auto batch_min = min_float(std::span<const float>(batch, count));
+            if (batch_min && (!result || *batch_min < *result)) {
+                result = *batch_min;
+            }
+        }
+        return result;
+    }
+
+    std::optional<float> simd_processor::max_float(std::span<const float> data) noexcept
+    {
+        if (data.empty()) {
+            return std::nullopt;
+        }
         #if defined(HAS_AVX512)
-            return min_float_avx512(floats.data(), floats.size());
+            return max_float_avx512(data.data(), data.size());
         #elif defined(HAS_AVX2)
-            return min_float_avx2(floats.data(), floats.size());
+            return max_float_avx2(data.data(), data.size());
         #elif defined(HAS_X86_SIMD) && (defined(HAS_SSE2) || defined(HAS_SSE42))
-            return min_float_sse(floats.data(), floats.size());
+            return max_float_sse(data.data(), data.size());
         #elif defined(HAS_ARM_NEON)
-            return min_float_neon(floats.data(), floats.size());
+            return max_float_neon(data.data(), data.size());
         #else
-            return min_float_scalar(floats.data(), floats.size());
+            return max_float_scalar(data.data(), data.size());
         #endif
     }
 
     std::optional<float> simd_processor::max_float(const std::vector<ValueVariant>& values)
     {
-        std::vector<float> floats;
-        floats.reserve(values.size());
-        
+        alignas(32) float batch[256];
+        size_t count = 0;
+        std::optional<float> result;
+
         for (const auto& val : values) {
             if (auto* f = std::get_if<float>(&val)) {
-                floats.push_back(*f);
+                batch[count++] = *f;
+                if (count == 256) {
+                    auto batch_max = max_float(std::span<const float>(batch, count));
+                    if (batch_max && (!result || *batch_max > *result)) {
+                        result = *batch_max;
+                    }
+                    count = 0;
+                }
             }
         }
-        
-        if (floats.empty()) return std::nullopt;
 
-        #if defined(HAS_AVX512)
-            return max_float_avx512(floats.data(), floats.size());
-        #elif defined(HAS_AVX2)
-            return max_float_avx2(floats.data(), floats.size());
-        #elif defined(HAS_X86_SIMD) && (defined(HAS_SSE2) || defined(HAS_SSE42))
-            return max_float_sse(floats.data(), floats.size());
-        #elif defined(HAS_ARM_NEON)
-            return max_float_neon(floats.data(), floats.size());
-        #else
-            return max_float_scalar(floats.data(), floats.size());
-        #endif
+        if (count > 0) {
+            auto batch_max = max_float(std::span<const float>(batch, count));
+            if (batch_max && (!result || *batch_max > *result)) {
+                result = *batch_max;
+            }
+        }
+        return result;
     }
 
     std::vector<size_t> simd_processor::find_equal_floats(

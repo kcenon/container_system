@@ -5,22 +5,11 @@
 #include <kcenon/container/serializers/binary_serializer.h>
 #include <kcenon/container/container.h>
 #include <kcenon/container/error_codes.h>
-#include "utilities/core/convert_string.h"
-#include "utilities/core/formatter.h"
+
+#include <shared_mutex>
 
 namespace kcenon::container
 {
-
-namespace
-{
-	// Header field IDs for binary format
-	inline constexpr int TARGET_ID = 1;
-	inline constexpr int TARGET_SUB_ID = 2;
-	inline constexpr int SOURCE_ID = 3;
-	inline constexpr int SOURCE_SUB_ID = 4;
-	inline constexpr int MESSAGE_TYPE = 5;
-	inline constexpr int MESSAGE_VERSION = 6;
-} // anonymous namespace
 
 #if CONTAINER_HAS_RESULT
 kcenon::common::Result<std::vector<uint8_t>>
@@ -28,54 +17,8 @@ binary_serializer::serialize(const value_container& container) const noexcept
 {
 	try
 	{
-		// Get container data through public accessors
-		auto message_type = container.message_type();
-		auto target_id = container.target_id();
-		auto target_sub_id = container.target_sub_id();
-		auto source_id = container.source_id();
-		auto source_sub_id = container.source_sub_id();
-		auto version = container.version();
-		auto data_section = container.datas();
-
-		// Build header with pre-allocated buffer
-		std::string result;
-		result.reserve(200 + data_section.size());
-
-		// Note: In fmt library, {{}} produces single {}, so {{{{}}}} produces {{}}
-		utility_module::formatter::format_to(std::back_inserter(result), "@header={{{{");
-
-		if (message_type != "data_container")
-		{
-			utility_module::formatter::format_to(std::back_inserter(result), "[{},{}];",
-								 TARGET_ID, target_id);
-			utility_module::formatter::format_to(std::back_inserter(result), "[{},{}];",
-								 TARGET_SUB_ID, target_sub_id);
-			utility_module::formatter::format_to(std::back_inserter(result), "[{},{}];",
-								 SOURCE_ID, source_id);
-			utility_module::formatter::format_to(std::back_inserter(result), "[{},{}];",
-								 SOURCE_SUB_ID, source_sub_id);
-		}
-		utility_module::formatter::format_to(std::back_inserter(result), "[{},{}];",
-							 MESSAGE_TYPE, message_type);
-		utility_module::formatter::format_to(std::back_inserter(result), "[{},{}];",
-							 MESSAGE_VERSION, version);
-		utility_module::formatter::format_to(std::back_inserter(result), "}}}};");
-
-		// Append data section
-		result.append(data_section);
-
-		// Convert to byte array
-		auto [arr, err] = utility_module::convert_string::to_array(result);
-		if (!err.empty())
-		{
-			return kcenon::common::Result<std::vector<uint8_t>>(
-				kcenon::common::error_info{
-					error_codes::serialization_failed,
-					"Failed to convert binary string to bytes: " + err,
-					"binary_serializer"});
-		}
-
-		return kcenon::common::ok(std::move(arr));
+		auto str = serialize_to_string(container);
+		return kcenon::common::ok(std::vector<uint8_t>(str.begin(), str.end()));
 	}
 	catch (const std::bad_alloc&)
 	{
@@ -97,40 +40,31 @@ binary_serializer::serialize(const value_container& container) const noexcept
 
 std::string binary_serializer::serialize_to_string(const value_container& container) const
 {
-	// Get container data through public accessors
-	auto message_type = container.message_type();
-	auto target_id = container.target_id();
-	auto target_sub_id = container.target_sub_id();
-	auto source_id = container.source_id();
-	auto source_sub_id = container.source_sub_id();
-	auto version = container.version();
-	auto data_section = container.datas();
+	std::shared_lock<std::shared_mutex> lock(container.mutex_);
 
-	// Build header with pre-allocated buffer
 	std::string result;
-	result.reserve(200 + data_section.size());
+	result.reserve(160 + container.estimate_datas_size_unlocked());
 
-	utility_module::formatter::format_to(std::back_inserter(result), "@header={{{{");
-
-	if (message_type != "data_container")
+	result.append("@header={{");
+	if (container.message_type_ != "data_container")
 	{
-		utility_module::formatter::format_to(std::back_inserter(result), "[{},{}];",
-							 TARGET_ID, target_id);
-		utility_module::formatter::format_to(std::back_inserter(result), "[{},{}];",
-							 TARGET_SUB_ID, target_sub_id);
-		utility_module::formatter::format_to(std::back_inserter(result), "[{},{}];",
-							 SOURCE_ID, source_id);
-		utility_module::formatter::format_to(std::back_inserter(result), "[{},{}];",
-							 SOURCE_SUB_ID, source_sub_id);
+		result.append("[1,");
+		result.append(container.target_id_);
+		result.append("];[2,");
+		result.append(container.target_sub_id_);
+		result.append("];[3,");
+		result.append(container.source_id_);
+		result.append("];[4,");
+		result.append(container.source_sub_id_);
+		result.append("];");
 	}
-	utility_module::formatter::format_to(std::back_inserter(result), "[{},{}];",
-						 MESSAGE_TYPE, message_type);
-	utility_module::formatter::format_to(std::back_inserter(result), "[{},{}];",
-						 MESSAGE_VERSION, version);
-	utility_module::formatter::format_to(std::back_inserter(result), "}}}};");
+	result.append("[5,");
+	result.append(container.message_type_);
+	result.append("];[6,");
+	result.append(container.version_);
+	result.append("];}};");
 
-	result.append(data_section);
-
+	container.append_datas_unlocked(result);
 	return result;
 }
 #endif

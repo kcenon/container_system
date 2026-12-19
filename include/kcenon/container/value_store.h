@@ -25,6 +25,7 @@
 #include <optional>
 #include <shared_mutex>
 #include <atomic>
+#include <functional>
 #include <unordered_map>
 
 namespace kcenon::container {
@@ -68,12 +69,34 @@ public:
     // =========================================================================
 
     /**
+     * @brief Transparent hash functor enabling zero-allocation string_view lookup
+     */
+    struct StringHash {
+        using is_transparent = void;
+
+        size_t operator()(std::string_view sv) const noexcept {
+            return std::hash<std::string_view>{}(sv);
+        }
+
+        size_t operator()(const std::string& s) const noexcept {
+            return std::hash<std::string_view>{}(s);
+        }
+
+        size_t operator()(const char* s) const noexcept {
+            return std::hash<std::string_view>{}(
+                s ? std::string_view(s) : std::string_view{});
+        }
+    };
+
+    /**
      * @brief Add a value with a key
      * @param key The key for the value
      * @param val The variant value to add
      * @note All operations are thread-safe (always enabled since v0.2.0)
      */
     virtual void add(const std::string& key, value val);
+    void add(std::string_view key, value val);
+    void add(const char* key, value val);
 
     /**
      * @brief Get a value by key
@@ -82,6 +105,8 @@ public:
      * @note All operations are thread-safe (always enabled since v0.2.0)
      */
     virtual std::optional<value> get(const std::string& key) const;
+    std::optional<value> get(std::string_view key) const;
+    std::optional<value> get(const char* key) const;
 
     /**
      * @brief Check if a key exists
@@ -89,6 +114,8 @@ public:
      * @return true if key exists
      */
     virtual bool contains(const std::string& key) const;
+    bool contains(std::string_view key) const;
+    bool contains(const char* key) const;
 
     /**
      * @brief Remove a value by key
@@ -96,6 +123,8 @@ public:
      * @return true if removed, false if not found
      */
     virtual bool remove(const std::string& key);
+    bool remove(std::string_view key);
+    bool remove(const char* key);
 
     /**
      * @brief Clear all values
@@ -216,8 +245,8 @@ public:
     void reset_statistics();
 
 protected:
-    // Key-value storage using value
-    std::unordered_map<std::string, value> values_;
+    // Key-value storage using value with transparent string_view lookup
+    std::unordered_map<std::string, value, StringHash, std::equal_to<>> values_;
 
 private:
     // Internal serialization helpers (lock-free, called with lock held)

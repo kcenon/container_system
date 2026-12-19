@@ -10,6 +10,7 @@ All rights reserved.
 #include "../value_types.h"
 #include "../concepts.h"
 #include <variant>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -285,6 +286,7 @@ namespace kcenon::container
          *
          * @return std::optional containing value if deserialization succeeds
          */
+        static std::optional<value> deserialize(std::span<const uint8_t> data);
         static std::optional<value> deserialize(const std::vector<uint8_t>& data);
 
         static constexpr size_t max_deserialization_depth = 64;
@@ -304,16 +306,23 @@ namespace kcenon::container
 
     private:
         /**
-         * @brief Serialize data portion based on type
+         * @brief Serialize data portion based on type (caller must hold mutex_)
          */
-        void serialize_data(std::vector<uint8_t>& result) const;
+        void serialize_data_unlocked(std::vector<uint8_t>& result,
+                                     const ValueVariant& data) const;
+
+        /**
+         * @brief Cursor-based deserialization advancing offset by bytes consumed
+         */
+        static std::optional<value> deserialize_at(std::span<const uint8_t> data,
+                                                   size_t& offset);
 
         /**
          * @brief Deserialize data portion based on type
          */
         static bool deserialize_data(value& result,
                                      value_types type,
-                                     const std::vector<uint8_t>& data,
+                                     std::span<const uint8_t> data,
                                      size_t& offset);
 
         const std::string name_;  // Immutable for lock-free access
