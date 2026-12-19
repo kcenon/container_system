@@ -3,7 +3,6 @@
 [![Static Analysis](https://github.com/kcenon/container_system/actions/workflows/static-analysis.yml/badge.svg)](https://github.com/kcenon/container_system/actions/workflows/static-analysis.yml)
 [![Security Scan](https://github.com/kcenon/container_system/actions/workflows/osv-scanner.yml/badge.svg)](https://github.com/kcenon/container_system/actions/workflows/osv-scanner.yml)
 [![Documentation](https://github.com/kcenon/container_system/actions/workflows/build-Doxygen.yaml/badge.svg)](https://github.com/kcenon/container_system/actions/workflows/build-Doxygen.yaml)
-[![License](https://img.shields.io/github/license/kcenon/container_system)](LICENSE)
 
 # Container System
 
@@ -22,7 +21,7 @@
 - **16개 값 타입** (`include/kcenon/container/value_types.h`): `null_value`, `bool_value`, `short_value`, `ushort_value`, `int_value`, `uint_value`, `long_value`, `ulong_value`, `llong_value`, `ullong_value`, `float_value`, `double_value`, `string_value`, `bytes_value`, `container_value`, `array_value`.
 - **다중 직렬화 포맷**: `value_container::serialize()`, `serialize_string()`, `deserialize()`, `detect_format()`을 통한 Binary/JSON/XML/MessagePack 지원 및 역직렬화 깊이 제한(`#574`).
 - **통합 `Result<T>` 오류 처리**: `common_system`의 `kcenon::common::Result<T>` 및 `VoidResult` 통합.
-- **동시성 및 메모리 최적화**: 동기화 쓰기 래퍼(`thread_safe_container`), RCU 기반 락프리 읽기(`rcu_value`, `epoch_manager`), 커스텀 `memory_pool` / `pool_allocator`, 제로 카피 뷰(`get(key, as_view)`).
+- **동시성 및 메모리 최적화**: 동기화 쓰기 래퍼(`thread_safe_container`), RCU 기반 락프리 읽기(`rcu_value`, `epoch_manager`), 커스텀 `memory_pool` / `pool_allocator`, 비소유(non-owning) 스팬 뷰(`get(key, as_view)`).
 - **C++20 모듈 (실험적)**: 선택적 `kcenon::container_modules` 타깃 (`CONTAINER_BUILD_MODULES=ON`, CMake 3.28+).
 - **격리된 gRPC 서브프로젝트**: 루트 `CMakeLists.txt`와 분리된 선택적 `grpc/` 서브프로젝트(gRPC 1.60.0 + protobuf 4.25.1).
 
@@ -178,7 +177,7 @@ graph TD
 | [시작 가이드](docs/GETTING_STARTED.md) | 환경 설정, CMake 프리셋 및 첫 빌드 |
 | [아키텍처](docs/ARCHITECTURE.kr.md) | 최소 의존성 아키텍처 및 내부 구조 |
 | [API 레퍼런스](docs/API_REFERENCE.kr.md) | 공개 타입, 직렬화 및 오류 코드 |
-| [주요 기능](docs/FEATURES.kr.md) | 기능 상세 설명 및 스레드 안전성 보장 |
+| [주요 기능](docs/FEATURES.kr.md) | 기능 상세 설명 및 스레드 안전성 모델 |
 | [벤치마크](docs/BENCHMARKS.kr.md) | 재현 가능한 벤치마크 스위트 및 측정 방법론 |
 | [비동기 가이드](docs/ASYNC_GUIDE.md) | C++20 코루틴 `task<T>`, `generator<T>`, `async_container` |
 | [스키마 및 직렬화 정책](docs/SERIALIZATION_SCHEMA_POLICY_GUIDE.md) | 스키마 검증 및 포맷 선택 |
