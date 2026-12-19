@@ -250,12 +250,26 @@ struct sse_simd_policy {
         return max_val;
     }
 
-    [[nodiscard]] double sum_doubles(const double* data, size_t count) const noexcept {
-        // Use scalar for doubles in SSE (simpler)
-        double sum = 0.0;
-        for (size_t i = 0; i < count; ++i) {
+    [[nodiscard]]
+#if defined(__GNUC__) || defined(__clang__)
+    __attribute__((target("sse2")))
+#endif
+    double sum_doubles(const double* data, size_t count) const noexcept {
+        __m128d sum_vec = _mm_setzero_pd();
+        size_t simd_end = count - (count % 2);
+
+        for (size_t i = 0; i < simd_end; i += 2) {
+            __m128d vec = _mm_loadu_pd(&data[i]);
+            sum_vec = _mm_add_pd(sum_vec, vec);
+        }
+
+        __m128d high = _mm_unpackhi_pd(sum_vec, sum_vec);
+        double sum = _mm_cvtsd_f64(_mm_add_sd(sum_vec, high));
+
+        for (size_t i = simd_end; i < count; ++i) {
             sum += data[i];
         }
+
         return sum;
     }
 };
@@ -365,11 +379,29 @@ struct avx2_simd_policy {
         return max_val;
     }
 
-    [[nodiscard]] double sum_doubles(const double* data, size_t count) const noexcept {
-        double sum = 0.0;
-        for (size_t i = 0; i < count; ++i) {
+    [[nodiscard]]
+#if defined(__GNUC__) || defined(__clang__)
+    __attribute__((target("avx2")))
+#endif
+    double sum_doubles(const double* data, size_t count) const noexcept {
+        __m256d sum_vec = _mm256_setzero_pd();
+        size_t simd_end = count - (count % 4);
+
+        for (size_t i = 0; i < simd_end; i += 4) {
+            __m256d vec = _mm256_loadu_pd(&data[i]);
+            sum_vec = _mm256_add_pd(sum_vec, vec);
+        }
+
+        __m128d low = _mm256_castpd256_pd128(sum_vec);
+        __m128d high = _mm256_extractf128_pd(sum_vec, 1);
+        __m128d sum128 = _mm_add_pd(low, high);
+        __m128d shuf = _mm_unpackhi_pd(sum128, sum128);
+        double sum = _mm_cvtsd_f64(_mm_add_sd(sum128, shuf));
+
+        for (size_t i = simd_end; i < count; ++i) {
             sum += data[i];
         }
+
         return sum;
     }
 };
@@ -568,11 +600,29 @@ struct neon_simd_policy {
     }
 
     [[nodiscard]] double sum_doubles(const double* data, size_t count) const noexcept {
+#if defined(__aarch64__) || defined(_M_ARM64)
+        float64x2_t sum_vec = vdupq_n_f64(0.0);
+        size_t simd_end = count - (count % 2);
+
+        for (size_t i = 0; i < simd_end; i += 2) {
+            float64x2_t vec = vld1q_f64(&data[i]);
+            sum_vec = vaddq_f64(sum_vec, vec);
+        }
+
+        double sum = vgetq_lane_f64(sum_vec, 0) + vgetq_lane_f64(sum_vec, 1);
+
+        for (size_t i = simd_end; i < count; ++i) {
+            sum += data[i];
+        }
+
+        return sum;
+#else
         double sum = 0.0;
         for (size_t i = 0; i < count; ++i) {
             sum += data[i];
         }
         return sum;
+#endif
     }
 };
 #endif
@@ -663,6 +713,25 @@ public:
      */
     [[nodiscard]] double sum_doubles(const double* data, size_t count) const noexcept {
         return policy_.sum_doubles(data, count);
+    }
+
+    /**
+     * @brief Non-copying span overloads for SIMD operations
+     */
+    [[nodiscard]] float sum_floats(std::span<const float> data) const noexcept {
+        return policy_.sum_floats(data.data(), data.size());
+    }
+
+    [[nodiscard]] float min_float(std::span<const float> data) const noexcept {
+        return policy_.min_float(data.data(), data.size());
+    }
+
+    [[nodiscard]] float max_float(std::span<const float> data) const noexcept {
+        return policy_.max_float(data.data(), data.size());
+    }
+
+    [[nodiscard]] double sum_doubles(std::span<const double> data) const noexcept {
+        return policy_.sum_doubles(data.data(), data.size());
     }
 
 private:

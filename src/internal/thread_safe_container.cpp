@@ -6,6 +6,7 @@
 #include "utilities/core/formatter.h"
 #include <algorithm>
 #include <cstring>
+#include <span>
 
 namespace kcenon::container
 {
@@ -326,12 +327,11 @@ namespace kcenon::container
                 return nullptr;
             }
             
-            // Deserialize value
-            std::vector<uint8_t> value_data(data.begin() + offset,
-                                           data.begin() + offset + value_len);
+            // Deserialize value without copying into a temporary vector
+            std::span<const uint8_t> value_span(data.data() + offset, value_len);
             offset += value_len;
 
-            auto value_opt = value::deserialize(value_data);
+            auto value_opt = value::deserialize(value_span);
             if (!value_opt) return nullptr;
             container->values_[key] = std::move(*value_opt);
         }

@@ -87,6 +87,11 @@ namespace kcenon::container
 	 */
 	class value_container : public std::enable_shared_from_this<value_container>
 	{
+		friend class binary_serializer;
+		friend class json_serializer;
+		friend class xml_serializer;
+		friend class msgpack_serializer;
+
 	public:
 		/**
 		 * @brief Default constructor: sets up a "data_container" type with
@@ -111,20 +116,37 @@ namespace kcenon::container
 
 		/**
 		 * @brief Copy constructor from another value_container.
-		 *        If parse_only_header==true, only parse the header portion of
-		 * source.
+		 *        Copies header and all values directly.
 		 */
-		value_container(const value_container& data_container,
-						bool parse_only_header = true);
+		value_container(const value_container& data_container);
 
 		/**
-		 * @brief Copy from an existing pointer. If parse_only_header==true,
-		 * only parse header.
+		 * @brief Copy constructor from another value_container with explicit
+		 *        header-only mode control.
+		 *        If parse_only_header==true, only copies the header portion of
+		 *        source without child values.
+		 */
+		value_container(const value_container& data_container,
+						bool parse_only_header);
+
+		/**
+		 * @brief Copy from an existing pointer, copying header and all values.
+		 */
+		explicit value_container(std::shared_ptr<value_container> data_container);
+
+		/**
+		 * @brief Copy from an existing pointer with explicit header-only mode.
+		 *        If parse_only_header==true, only copies header.
 		 */
 		value_container(std::shared_ptr<value_container> data_container,
-						bool parse_only_header = true);
+						bool parse_only_header);
 
 		// Legacy constructors with value vectors removed - use optimized_value instead
+
+		/**
+		 * @brief Copy assignment operator
+		 */
+		value_container& operator=(const value_container& other);
 
 		/**
 		 * @brief Move constructor
@@ -194,7 +216,7 @@ namespace kcenon::container
 			val.name = std::string(key);
 			val.data = std::forward<T>(data_val);
 			val.type = static_cast<value_types>(val.data.index());
-			set_unit_impl(val);
+			set_unit_impl(std::move(val));
 			return *this;
 		}
 
@@ -205,6 +227,14 @@ namespace kcenon::container
 		 * @exception_safety Strong guarantee - no changes on exception
 		 */
 		value_container& set(const optimized_value& val);
+
+		/**
+		 * @brief Set a single optimized_value with move semantics (unified API)
+		 * @param val The optimized_value to move-insert
+		 * @return Reference to this container for method chaining
+		 * @exception_safety Strong guarantee - no changes on exception
+		 */
+		value_container& set(optimized_value&& val);
 
 		/**
 		 * @brief Set multiple optimized_values at once (unified API)
@@ -738,6 +768,8 @@ namespace kcenon::container
 		 * }
 		 * @endcode
 		 */
+		static serialization_format detect_format(std::span<const uint8_t> data);
+
 		static serialization_format detect_format(const std::vector<uint8_t>& data);
 
 		/**
@@ -989,7 +1021,9 @@ namespace kcenon::container
 		bool deserialize(const std::vector<uint8_t>& data_array,
 						 bool parse_only_header = true);
 
-		bool deserialize_values(const std::string& data,
+		bool deserialize_impl(std::string_view data_str,
+							  bool parse_only_header);
+		bool deserialize_values(std::string_view data,
 								bool parse_only_header);
 		void parsing(std::string_view source_name,
 					 std::string_view target_name,
@@ -1002,6 +1036,10 @@ namespace kcenon::container
 		 * @note Used by public API methods
 		 */
 		void set_unit_impl(const optimized_value& val);
+		void set_unit_impl(optimized_value&& val);
+
+		void set_unit_unlocked(const optimized_value& val);
+		void set_unit_unlocked(optimized_value&& val);
 
 		// =======================================================================
 		// Internal Deserialization Implementation (Issue #299)
@@ -1013,7 +1051,18 @@ namespace kcenon::container
 		 * @param data MessagePack-encoded binary data
 		 * @return true on success, false on parse error
 		 */
-		bool from_msgpack_impl(const std::vector<uint8_t>& data);
+		bool from_msgpack_impl(std::span<const uint8_t> data);
+		bool from_msgpack_parse(std::span<const uint8_t> data, size_t depth);
+
+		void clear_value_unlocked() noexcept;
+		void initialize_unlocked() noexcept;
+		[[nodiscard]] size_t find_unit_index_locked(std::string_view key) const noexcept;
+		[[nodiscard]] size_t find_unit_index_unlocked(std::string_view key) const noexcept;
+		void rebuild_unit_index_unlocked() const;
+		void insert_unit_index_entry_unlocked(std::string_view key, size_t idx) const;
+		void invalidate_unit_index_unlocked() const noexcept;
+		[[nodiscard]] size_t estimate_datas_size_unlocked() const noexcept;
+		void append_datas_unlocked(std::string& out) const;
 
 		// Thread-safe lock guard classes
 		// Always acquire lock to eliminate TOCTOU vulnerability (see #190)
@@ -1053,9 +1102,21 @@ namespace kcenon::container
 		// Lazy-loaded value index (built on first access via get(key, as_view))
 		mutable std::optional<std::vector<value_index_entry>> value_index_;
 		// Flag indicating if the index has been built
-		mutable bool index_built_{false};
+		mutable std::atomic<bool> index_built_{false};
 		// Flag to enable zero-copy mode
 		bool zero_copy_mode_{false};
+
+		// Lazy open-addressed hash index for optimized_units_ (preserves vector order)
+		static constexpr size_t kLinearScanThreshold = 16;
+		static constexpr size_t kUnitIndexNpos = static_cast<size_t>(-1);
+		struct unit_index_slot {
+			size_t hash{0};
+			size_t idx_plus_one{0};
+		};
+		mutable std::vector<unit_index_slot> unit_index_slots_;
+		mutable size_t unit_index_count_{0};
+		mutable std::atomic<bool> unit_index_built_{false};
+		mutable std::mutex index_mutex_;
 
 		/**
 		 * @brief Build the value index for lazy parsing
@@ -1094,19 +1155,18 @@ namespace kcenon::container
 	[[nodiscard]] kcenon::common::Result<T> value_container::get(std::string_view key) const noexcept {
 		read_lock_guard lock(this);
 
-		for (const auto& val : optimized_units_) {
-			if (val.name == key) {
-				// Try to extract the value of type T from the variant
-				if (auto* ptr = std::get_if<T>(&val.data)) {
-					return kcenon::common::ok(*ptr);
-				}
-				// Type mismatch
-				return kcenon::common::Result<T>(
-					kcenon::common::error_info{
-						error_codes::type_mismatch,
-						error_codes::make_message(error_codes::type_mismatch, key),
-						"container_system"});
+		const size_t idx = find_unit_index_locked(key);
+		if (idx < optimized_units_.size()) {
+			// Try to extract the value of type T from the variant
+			if (auto* ptr = std::get_if<T>(&optimized_units_[idx].data)) {
+				return kcenon::common::ok(*ptr);
 			}
+			// Type mismatch
+			return kcenon::common::Result<T>(
+				kcenon::common::error_info{
+					error_codes::type_mismatch,
+					error_codes::make_message(error_codes::type_mismatch, key),
+					"container_system"});
 		}
 		// Key not found
 		return kcenon::common::Result<T>(
@@ -1133,7 +1193,7 @@ namespace kcenon::container
 			val.name = std::string(key);
 			val.data = std::forward<T>(data_val);
 			val.type = static_cast<value_types>(val.data.index());
-			set_unit_impl(val);
+			set_unit_impl(std::move(val));
 			return kcenon::common::ok();
 		} catch (const std::bad_alloc&) {
 			return kcenon::common::VoidResult(

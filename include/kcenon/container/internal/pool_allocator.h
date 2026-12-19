@@ -66,12 +66,12 @@ struct pool_allocator_stats {
  * - No leaks when pool allocation falls back to heap
  * - max_align_t alignment for all returned pointers
  */
-class pool_allocator {
+class alignas(64) pool_allocator {
     struct alignas(std::max_align_t) alloc_header {
         fixed_block_pool* owner;
     };
 
-    struct shard_pair {
+    struct alignas(64) shard_pair {
         fixed_block_pool small_pool;
         fixed_block_pool medium_pool;
 

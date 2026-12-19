@@ -140,8 +140,7 @@ namespace kcenon::container
 
     value& value::operator=(const value& other) {
         if (this != &other) {
-            std::unique_lock lock(mutex_);
-            std::shared_lock other_lock(other.mutex_);
+            std::scoped_lock lock(mutex_, other.mutex_);
             data_ = other.data_;
             write_count_.fetch_add(1, std::memory_order_relaxed);
         }
@@ -150,8 +149,7 @@ namespace kcenon::container
 
     value& value::operator=(value&& other) noexcept {
         if (this != &other) {
-            std::unique_lock lock(mutex_);
-            std::unique_lock other_lock(other.mutex_);
+            std::scoped_lock lock(mutex_, other.mutex_);
             data_ = std::move(other.data_);
             write_count_.fetch_add(1, std::memory_order_relaxed);
         }
@@ -207,40 +205,48 @@ namespace kcenon::container
     }
 
     std::string value::to_json() const {
-        auto var_name = name();
-        auto var_type = type();
+        std::shared_lock lock(mutex_);
+        read_count_.fetch_add(1, std::memory_order_relaxed);
 
-        return visit([var_name, var_type](auto&& value) -> std::string {
-            using T = std::decay_t<decltype(value)>;
+        const auto var_type = static_cast<value_types>(data_.index());
+        const auto& var_name = name_;
+
+        return std::visit([&var_name, var_type](auto&& val) -> std::string {
+            using T = std::decay_t<decltype(val)>;
 
             // Manual JSON header formatting (no std::format dependency)
-            std::string result = "{\"name\":\"" + std::string(var_name) +
-                                "\",\"type\":" + std::to_string(static_cast<int>(var_type)) +
-                                ",\"value\":";
+            std::string result;
+            result.reserve(48 + var_name.size());
+            result += "{\"name\":\"";
+            result += var_name;
+            result += "\",\"type\":";
+            result += std::to_string(static_cast<int>(var_type));
+            result += ",\"value\":";
 
             if constexpr (std::is_same_v<T, std::monostate>) {
                 result += "null";
             }
             else if constexpr (std::is_same_v<T, bool>) {
-                result += value ? "true" : "false";
+                result += val ? "true" : "false";
             }
             else if constexpr (std::is_same_v<T, std::vector<uint8_t>>) {
-                result += "\"";
-                std::ostringstream oss;
-                oss << std::hex << std::setfill('0');
-                for (auto byte : value) {
-                    oss << std::setw(2) << static_cast<int>(byte);
+                static constexpr char kHex[] = "0123456789abcdef";
+                result.reserve(result.size() + val.size() * 2 + 3);
+                result.push_back('"');
+                for (uint8_t byte : val) {
+                    result.push_back(kHex[(byte >> 4) & 0x0f]);
+                    result.push_back(kHex[byte & 0x0f]);
                 }
-                result += oss.str();
-                result += "\"";
+                result.push_back('"');
             }
             else if constexpr (std::is_arithmetic_v<T>) {
-                result += std::to_string(value);
+                result += std::to_string(val);
             }
             else if constexpr (std::is_same_v<T, std::string>) {
                 // Escape string for JSON
-                result += "\"";
-                for (char c : value) {
+                result.reserve(result.size() + val.size() + 3);
+                result.push_back('"');
+                for (char c : val) {
                     switch (c) {
                         case '"': result += "\\\""; break;
                         case '\\': result += "\\\\"; break;
@@ -260,27 +266,28 @@ namespace kcenon::container
                             }
                     }
                 }
-                result += "\"";
+                result.push_back('"');
             }
             else if constexpr (std::is_same_v<T, std::shared_ptr<thread_safe_container>>) {
-                result += value ? value->to_json() : "null";
+                result += val ? val->to_json() : "null";
             }
             else if constexpr (std::is_same_v<T, array_variant>) {
-                result += "[";
-                for (size_t i = 0; i < value.values.size(); ++i) {
-                    if (i > 0) result += ",";
-                    result += value.values[i] ? value.values[i]->to_json() : "null";
+                result.push_back('[');
+                for (size_t i = 0; i < val.values.size(); ++i) {
+                    if (i > 0) result.push_back(',');
+                    result += val.values[i] ? val.values[i]->to_json() : "null";
                 }
-                result += "]";
+                result.push_back(']');
             }
 
-            result += "}";
+            result.push_back('}');
             return result;
-        });
+        }, data_);
     }
 
-    void value::serialize_data(std::vector<uint8_t>& result) const {
-        visit([&result](auto&& val) {
+    void value::serialize_data_unlocked(std::vector<uint8_t>& result,
+                                        const ValueVariant& data) const {
+        std::visit([&result](auto&& val) {
             using T = std::decay_t<decltype(val)>;
 
             if constexpr (std::is_same_v<T, std::monostate>) {
@@ -356,11 +363,15 @@ namespace kcenon::container
                     }
                 }
             }
-        });
+        }, data);
     }
 
     std::vector<uint8_t> value::serialize() const {
+        std::shared_lock lock(mutex_);
+        read_count_.fetch_add(1, std::memory_order_relaxed);
+
         std::vector<uint8_t> result;
+        result.reserve(sizeof(uint32_t) + name_.size() + 1 + 16);
 
         // Header: [name_length:4][name:UTF-8][type:1]
         uint32_t name_len = static_cast<uint32_t>(name_.size());
@@ -370,19 +381,19 @@ namespace kcenon::container
         result.insert(result.end(), name_.begin(), name_.end());
 
         // Type byte: use value_types enum value (0-15)
-        uint8_t type_byte = static_cast<uint8_t>(type());
+        uint8_t type_byte = static_cast<uint8_t>(data_.index());
         result.push_back(type_byte);
 
-        // Data: type-specific serialization
-        serialize_data(result);
+        // Data: type-specific serialization under the same lock (no TOCTOU)
+        serialize_data_unlocked(result, data_);
 
         return result;
     }
 
     bool value::deserialize_data(value& result,
-                                            value_types type,
-                                            const std::vector<uint8_t>& data,
-                                            size_t& offset) {
+                                 value_types type,
+                                 std::span<const uint8_t> data,
+                                 size_t& offset) {
         detail::deserialization_guard guard;
         if (!guard.active()) return false;
 
@@ -549,12 +560,8 @@ namespace kcenon::container
                 arr.values.reserve(count);
 
                 for (uint32_t i = 0; i < count; ++i) {
-                    auto elem = deserialize(std::vector<uint8_t>(data.begin() + offset, data.end()));
+                    auto elem = deserialize_at(data, offset);
                     if (!elem) return false;
-
-                    // Update offset based on elem's serialized size
-                    auto elem_size = elem->serialize().size();
-                    offset += elem_size;
 
                     arr.values.push_back(std::make_shared<value>(std::move(*elem)));
                 }
@@ -568,24 +575,23 @@ namespace kcenon::container
         }
     }
 
-    std::optional<value> value::deserialize(const std::vector<uint8_t>& data) {
-        if (data.size() < sizeof(uint32_t) + 1) {
+    std::optional<value> value::deserialize_at(std::span<const uint8_t> data,
+                                               size_t& offset) {
+        if (offset > data.size() || data.size() - offset < sizeof(uint32_t) + 1) {
             return std::nullopt;  // Too small: need at least name_len + type
         }
-
-        size_t offset = 0;
 
         // Read name length
         uint32_t name_len;
         std::memcpy(&name_len, data.data() + offset, sizeof(name_len));
         offset += sizeof(name_len);
 
-        if (offset + name_len + 1 > data.size()) {
+        if (name_len > data.size() - offset - 1) {
             return std::nullopt;  // Invalid name length
         }
 
         // Read name
-        std::string name(data.begin() + offset, data.begin() + offset + name_len);
+        std::string name(reinterpret_cast<const char*>(data.data() + offset), name_len);
         offset += name_len;
 
         // Read type byte
@@ -600,12 +606,21 @@ namespace kcenon::container
         // Create result with name
         kcenon::container::value result(name);
 
-        // Deserialize data based on type
+        // Deserialize data based on type (advances offset by exact bytes consumed)
         if (!deserialize_data(result, type, data, offset)) {
             return std::nullopt;
         }
 
         return result;
+    }
+
+    std::optional<value> value::deserialize(std::span<const uint8_t> data) {
+        size_t offset = 0;
+        return deserialize_at(data, offset);
+    }
+
+    std::optional<value> value::deserialize(const std::vector<uint8_t>& data) {
+        return deserialize(std::span<const uint8_t>(data));
     }
 
     bool value::operator==(const value& other) const {

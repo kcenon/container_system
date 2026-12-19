@@ -20,13 +20,343 @@
 #include <fcntl.h>
 #include <wchar.h>
 
-#include <regex>
-#include <sstream>
+#include <cctype>
+#include <cerrno>
+#include <charconv>
+#include <cstdlib>
+#include <cstring>
 #include <fstream>
+#include <sstream>
+#include <type_traits>
 #include <unordered_set>
 
 namespace kcenon::container
 {
+	namespace
+	{
+		constexpr size_t next_power_of_two(size_t n) noexcept
+		{
+			size_t p = 1;
+			while (p < n) {
+				p <<= 1;
+			}
+			return p;
+		}
+
+		[[nodiscard]] inline bool is_word_char(char c) noexcept
+		{
+			const unsigned char uc = static_cast<unsigned char>(c);
+			return std::isalnum(uc) != 0 || c == '_';
+		}
+
+		[[nodiscard]] inline bool is_word_token(std::string_view sv) noexcept
+		{
+			if (sv.empty()) {
+				return false;
+			}
+			for (char c : sv) {
+				if (!is_word_char(c)) {
+					return false;
+				}
+			}
+			return true;
+		}
+
+		[[nodiscard]] inline size_t skip_ws(std::string_view sv, size_t pos) noexcept
+		{
+			while (pos < sv.size() && std::isspace(static_cast<unsigned char>(sv[pos])) != 0) {
+				++pos;
+			}
+			return pos;
+		}
+
+		[[nodiscard]] inline std::string_view trim_ascii_spaces(std::string_view sv) noexcept
+		{
+			const size_t start = sv.find_first_not_of(' ');
+			if (start == std::string_view::npos) {
+				return {};
+			}
+			const size_t end = sv.find_last_not_of(' ');
+			return sv.substr(start, end - start + 1);
+		}
+
+		[[nodiscard]] inline std::string_view strip_newlines_if_needed(
+			std::string_view sv, std::string& scratch)
+		{
+			if (sv.find_first_of("\r\n") == std::string_view::npos) {
+				return sv;
+			}
+			scratch.clear();
+			scratch.reserve(sv.size());
+			for (char c : sv) {
+				if (c != '\r' && c != '\n') {
+					scratch.push_back(c);
+				}
+			}
+			return scratch;
+		}
+
+		bool find_tagged_section(std::string_view sv,
+								 std::string_view tag,
+								 size_t search_from,
+								 std::string_view& full_match,
+								 std::string_view& inner_view) noexcept
+		{
+			const size_t tag_pos = sv.find(tag, search_from);
+			if (tag_pos == std::string_view::npos) {
+				return false;
+			}
+
+			size_t p = skip_ws(sv, tag_pos + tag.size());
+			if (p >= sv.size() || sv[p] != '{') {
+				return false;
+			}
+
+			const bool double_brace = (p + 1 < sv.size() && sv[p + 1] == '{');
+			const size_t open_braces = double_brace ? 2 : 1;
+			p += open_braces;
+
+			const size_t content_start = p;
+			size_t close_pos = std::string_view::npos;
+			size_t depth = open_braces;
+
+			for (size_t i = content_start; i < sv.size(); ++i) {
+				if (sv[i] == '{') {
+					++depth;
+				} else if (sv[i] == '}') {
+					if (depth > 0) {
+						--depth;
+						if (depth == 0 && i + 1 < sv.size() && sv[i + 1] == ';') {
+							close_pos = i + 1 - open_braces;
+							break;
+						}
+					}
+				}
+			}
+
+			if (close_pos == std::string_view::npos) {
+				const std::string_view closer = double_brace ? "}};" : "};";
+				const size_t found = (tag == "@data=")
+					? sv.rfind(closer)
+					: sv.find(closer, content_start);
+				if (found == std::string_view::npos || found < content_start) {
+					return false;
+				}
+				close_pos = found;
+			}
+
+			const size_t semi_pos = close_pos + open_braces;
+			size_t inner_start = skip_ws(sv, content_start);
+			size_t inner_end = close_pos;
+			while (inner_end > inner_start &&
+				   std::isspace(static_cast<unsigned char>(sv[inner_end - 1])) != 0) {
+				--inner_end;
+			}
+
+			full_match = sv.substr(tag_pos, (semi_pos + 1) - tag_pos);
+			inner_view = sv.substr(inner_start, inner_end - inner_start);
+			return true;
+		}
+
+		template<typename Callback>
+		void for_each_data_item(std::string_view inner, Callback&& cb)
+		{
+			size_t pos = 0;
+			while (pos < inner.size()) {
+				const size_t item_start = inner.find('[', pos);
+				if (item_start == std::string_view::npos) {
+					break;
+				}
+
+				const size_t comma1 = inner.find(',', item_start + 1);
+				if (comma1 == std::string_view::npos) {
+					break;
+				}
+				const std::string_view name_sv =
+					inner.substr(item_start + 1, comma1 - (item_start + 1));
+				if (!is_word_token(name_sv)) {
+					pos = item_start + 1;
+					continue;
+				}
+
+				const size_t type_start = skip_ws(inner, comma1 + 1);
+				const size_t comma2 = inner.find(',', type_start);
+				if (comma2 == std::string_view::npos) {
+					break;
+				}
+				const std::string_view type_sv =
+					inner.substr(type_start, comma2 - type_start);
+				if (!is_word_token(type_sv)) {
+					pos = item_start + 1;
+					continue;
+				}
+
+				const size_t val_start = skip_ws(inner, comma2 + 1);
+				const value_types vt = get_type_from_string(type_sv);
+
+				size_t end_pos = std::string_view::npos;
+				if (vt == value_types::container_value) {
+					size_t bracket_depth = 1;
+					for (size_t i = val_start; i < inner.size(); ++i) {
+						if (inner[i] == '[') {
+							++bracket_depth;
+						} else if (inner[i] == ']') {
+							if (bracket_depth > 0) {
+								--bracket_depth;
+								if (bracket_depth == 0 && i + 1 < inner.size() &&
+									inner[i + 1] == ';') {
+									end_pos = i;
+									break;
+								}
+							}
+						}
+					}
+				}
+				if (end_pos == std::string_view::npos) {
+					end_pos = inner.find("];", val_start);
+				}
+				if (end_pos == std::string_view::npos) {
+					break;
+				}
+
+				const std::string_view val_sv = inner.substr(val_start, end_pos - val_start);
+				if (!cb(name_sv, vt, val_sv)) {
+					return;
+				}
+				pos = end_pos + 2;
+			}
+		}
+
+		template<typename T>
+		[[nodiscard]] bool parse_integral_sv(std::string_view sv, T& out) noexcept
+		{
+			while (!sv.empty() && std::isspace(static_cast<unsigned char>(sv.back())) != 0) {
+				sv.remove_suffix(1);
+			}
+			if (sv.empty()) {
+				return false;
+			}
+			const char* begin = sv.data();
+			const char* end = begin + sv.size();
+			auto [ptr, ec] = std::from_chars(begin, end, out);
+			return ec == std::errc{} && ptr == end;
+		}
+
+		template<typename T>
+		concept has_float_from_chars = requires(const char* a, const char* b, T& v) {
+			std::from_chars(a, b, v);
+		};
+
+		template<typename T>
+		[[nodiscard]] bool parse_float_sv(std::string_view sv, T& out)
+		{
+			while (!sv.empty() && std::isspace(static_cast<unsigned char>(sv.back())) != 0) {
+				sv.remove_suffix(1);
+			}
+			if (sv.empty()) {
+				return false;
+			}
+			if constexpr (has_float_from_chars<T>) {
+				const char* begin = sv.data();
+				const char* end = begin + sv.size();
+				auto [ptr, ec] = std::from_chars(begin, end, out);
+				return ec == std::errc{} && ptr == end;
+			} else {
+				if (std::isspace(static_cast<unsigned char>(sv.front())) != 0) {
+					return false;
+				}
+				char stack_buf[128];
+				std::string heap_buf;
+				const char* cstr = stack_buf;
+				if (sv.size() < sizeof(stack_buf)) {
+					std::memcpy(stack_buf, sv.data(), sv.size());
+					stack_buf[sv.size()] = '\0';
+				} else {
+					heap_buf.assign(sv);
+					cstr = heap_buf.c_str();
+				}
+				errno = 0;
+				char* endptr = nullptr;
+				T parsed{};
+				if constexpr (std::is_same_v<T, float>) {
+					parsed = std::strtof(cstr, &endptr);
+				} else if constexpr (std::is_same_v<T, double>) {
+					parsed = std::strtod(cstr, &endptr);
+				} else {
+					parsed = std::strtold(cstr, &endptr);
+				}
+				if (errno == ERANGE || endptr != cstr + sv.size()) {
+					return false;
+				}
+				out = parsed;
+				return true;
+			}
+		}
+
+		void append_int_to(std::string& out, long long v)
+		{
+			char buf[32];
+			auto [ptr, ec] = std::to_chars(buf, buf + sizeof(buf), v);
+			if (ec == std::errc{}) {
+				out.append(buf, static_cast<size_t>(ptr - buf));
+			}
+		}
+
+		void append_uint_to(std::string& out, unsigned long long v)
+		{
+			char buf[32];
+			auto [ptr, ec] = std::to_chars(buf, buf + sizeof(buf), v);
+			if (ec == std::errc{}) {
+				out.append(buf, static_cast<size_t>(ptr - buf));
+			}
+		}
+
+		void append_variant_text(std::string& out, const value_variant& var, value_types type)
+		{
+			switch (type) {
+			case value_types::null_value:
+				break;
+			case value_types::bool_value:
+				out.append(std::get<bool>(var) ? "true" : "false");
+				break;
+			case value_types::short_value:
+				append_int_to(out, std::get<short>(var));
+				break;
+			case value_types::ushort_value:
+				append_uint_to(out, std::get<unsigned short>(var));
+				break;
+			case value_types::int_value:
+				append_int_to(out, std::get<int>(var));
+				break;
+			case value_types::uint_value:
+				append_uint_to(out, std::get<unsigned int>(var));
+				break;
+			case value_types::long_value:
+				append_int_to(out, std::get<long>(var));
+				break;
+			case value_types::ulong_value:
+				append_uint_to(out, std::get<unsigned long>(var));
+				break;
+			case value_types::llong_value:
+				append_int_to(out, std::get<long long>(var));
+				break;
+			case value_types::ullong_value:
+				append_uint_to(out, std::get<unsigned long long>(var));
+				break;
+			case value_types::float_value:
+				out.append(std::to_string(std::get<float>(var)));
+				break;
+			case value_types::double_value:
+				out.append(std::to_string(std::get<double>(var)));
+				break;
+			case value_types::string_value:
+				out.append(std::get<std::string>(var));
+				break;
+			default:
+				break;
+			}
+		}
+	} // namespace
 	// Use integer constants instead of string_view to ensure cross-platform compatibility
 	// with fmt library formatting. Linux fmt has issues with string_view arguments.
 	inline constexpr int TARGET_ID = 1;
@@ -75,8 +405,40 @@ namespace kcenon::container
 			std::string data_str(data_array.begin(), data_array.end());
 			raw_data_ptr_ = std::make_shared<const std::string>(std::move(data_str));
 			zero_copy_mode_ = true;
+			deserialize_impl(std::string_view(*raw_data_ptr_), true);
+			return;
 		}
 		deserialize(data_array, parse_only_header);
+	}
+
+	value_container::value_container(const value_container& other)
+		: value_container()
+	{
+		if (metrics_manager::is_enabled())
+		{
+			metrics_manager::get().operations.copies.fetch_add(1, std::memory_order_relaxed);
+		}
+		std::shared_lock<std::shared_mutex> lock(other.mutex_);
+		parsed_data_ = other.parsed_data_;
+		changed_data_ = other.changed_data_;
+		data_string_ = other.data_string_;
+		raw_data_ptr_ = other.raw_data_ptr_;
+		zero_copy_mode_ = other.zero_copy_mode_;
+		source_id_ = other.source_id_;
+		source_sub_id_ = other.source_sub_id_;
+		target_id_ = other.target_id_;
+		target_sub_id_ = other.target_sub_id_;
+		message_type_ = other.message_type_;
+		version_ = other.version_;
+		optimized_units_ = other.optimized_units_;
+		use_soo_ = other.use_soo_;
+		heap_allocations_.store(
+			other.heap_allocations_.load(std::memory_order_relaxed),
+			std::memory_order_relaxed);
+		stack_allocations_.store(
+			other.stack_allocations_.load(std::memory_order_relaxed),
+			std::memory_order_relaxed);
+		validation_errors_ = other.validation_errors_;
 	}
 
 	value_container::value_container(const value_container& other,
@@ -87,8 +449,39 @@ namespace kcenon::container
 		{
 			metrics_manager::get().operations.copies.fetch_add(1, std::memory_order_relaxed);
 		}
-		binary_serializer serializer;
-		deserialize(serializer.serialize_to_string(other), parse_only_header);
+		std::shared_lock<std::shared_mutex> lock(other.mutex_);
+		source_id_ = other.source_id_;
+		source_sub_id_ = other.source_sub_id_;
+		target_id_ = other.target_id_;
+		target_sub_id_ = other.target_sub_id_;
+		message_type_ = other.message_type_;
+		version_ = other.version_;
+		use_soo_ = other.use_soo_;
+		if (!parse_only_header)
+		{
+			parsed_data_ = other.parsed_data_;
+			changed_data_ = other.changed_data_;
+			data_string_ = other.data_string_;
+			raw_data_ptr_ = other.raw_data_ptr_;
+			zero_copy_mode_ = other.zero_copy_mode_;
+			optimized_units_ = other.optimized_units_;
+			heap_allocations_.store(
+				other.heap_allocations_.load(std::memory_order_relaxed),
+				std::memory_order_relaxed);
+			stack_allocations_.store(
+				other.stack_allocations_.load(std::memory_order_relaxed),
+				std::memory_order_relaxed);
+			validation_errors_ = other.validation_errors_;
+		}
+	}
+
+	value_container::value_container(std::shared_ptr<value_container> other)
+		: value_container()
+	{
+		if (other)
+		{
+			*this = *other;
+		}
 	}
 
 	value_container::value_container(std::shared_ptr<value_container> other,
@@ -97,9 +490,50 @@ namespace kcenon::container
 	{
 		if (other)
 		{
-			binary_serializer serializer;
-			deserialize(serializer.serialize_to_string(*other), parse_only_header);
+			value_container tmp(*other, parse_only_header);
+			*this = std::move(tmp);
 		}
+	}
+
+	value_container& value_container::operator=(const value_container& other)
+	{
+		if (this == &other)
+		{
+			return *this;
+		}
+		if (metrics_manager::is_enabled())
+		{
+			metrics_manager::get().operations.copies.fetch_add(1, std::memory_order_relaxed);
+		}
+		std::unique_lock<std::shared_mutex> self_lock(mutex_, std::defer_lock);
+		std::shared_lock<std::shared_mutex> other_lock(other.mutex_, std::defer_lock);
+		std::lock(self_lock, other_lock);
+
+		invalidate_unit_index_unlocked();
+		value_index_.reset();
+		index_built_.store(false, std::memory_order_relaxed);
+
+		parsed_data_ = other.parsed_data_;
+		changed_data_ = other.changed_data_;
+		data_string_ = other.data_string_;
+		raw_data_ptr_ = other.raw_data_ptr_;
+		zero_copy_mode_ = other.zero_copy_mode_;
+		source_id_ = other.source_id_;
+		source_sub_id_ = other.source_sub_id_;
+		target_id_ = other.target_id_;
+		target_sub_id_ = other.target_sub_id_;
+		message_type_ = other.message_type_;
+		version_ = other.version_;
+		optimized_units_ = other.optimized_units_;
+		use_soo_ = other.use_soo_;
+		heap_allocations_.store(
+			other.heap_allocations_.load(std::memory_order_relaxed),
+			std::memory_order_relaxed);
+		stack_allocations_.store(
+			other.stack_allocations_.load(std::memory_order_relaxed),
+			std::memory_order_relaxed);
+		validation_errors_ = other.validation_errors_;
+		return *this;
 	}
 
 	// Legacy constructors with value vector parameters removed
@@ -110,8 +544,11 @@ namespace kcenon::container
 		, data_string_(std::move(other.data_string_))
 		, raw_data_ptr_(std::move(other.raw_data_ptr_))
 		, value_index_(std::move(other.value_index_))
-		, index_built_(other.index_built_)
+		, index_built_(other.index_built_.exchange(false, std::memory_order_relaxed))
 		, zero_copy_mode_(other.zero_copy_mode_)
+		, unit_index_slots_(std::move(other.unit_index_slots_))
+		, unit_index_count_(other.unit_index_count_)
+		, unit_index_built_(other.unit_index_built_.exchange(false, std::memory_order_relaxed))
 		, source_id_(std::move(other.source_id_))
 		, source_sub_id_(std::move(other.source_sub_id_))
 		, target_id_(std::move(other.target_id_))
@@ -131,9 +568,9 @@ namespace kcenon::container
 		// Reset other to a valid, empty state
 		other.parsed_data_ = true;
 		other.changed_data_ = false;
-		other.index_built_ = false;
 		other.zero_copy_mode_ = false;
 		other.value_index_.reset();
+		other.unit_index_count_ = 0;
 	}
 
 	value_container& value_container::operator=(value_container&& other) noexcept
@@ -145,8 +582,15 @@ namespace kcenon::container
 			data_string_ = std::move(other.data_string_);
 			raw_data_ptr_ = std::move(other.raw_data_ptr_);
 			value_index_ = std::move(other.value_index_);
-			index_built_ = other.index_built_;
+			index_built_.store(
+				other.index_built_.exchange(false, std::memory_order_relaxed),
+				std::memory_order_relaxed);
 			zero_copy_mode_ = other.zero_copy_mode_;
+			unit_index_slots_ = std::move(other.unit_index_slots_);
+			unit_index_count_ = other.unit_index_count_;
+			unit_index_built_.store(
+				other.unit_index_built_.exchange(false, std::memory_order_relaxed),
+				std::memory_order_relaxed);
 			source_id_ = std::move(other.source_id_);
 			source_sub_id_ = std::move(other.source_sub_id_);
 			target_id_ = std::move(other.target_id_);
@@ -166,9 +610,9 @@ namespace kcenon::container
 			// Reset other to a valid, empty state
 			other.parsed_data_ = true;
 			other.changed_data_ = false;
-			other.index_built_ = false;
 			other.zero_copy_mode_ = false;
 			other.value_index_.reset();
+			other.unit_index_count_ = 0;
 		}
 		return *this;
 	}
@@ -205,29 +649,34 @@ namespace kcenon::container
 
 	void value_container::swap_header(void)
 	{
+		write_lock_guard lock(this);
 		std::swap(source_id_, target_id_);
 		std::swap(source_sub_id_, target_sub_id_);
 	}
 
-	void value_container::clear_value(void)
+	void value_container::clear_value_unlocked() noexcept
 	{
 		parsed_data_ = true;
 		changed_data_ = false;
 		data_string_ = "@data={{}};";
 		optimized_units_.clear();
+		invalidate_unit_index_unlocked();
+	}
+
+	void value_container::clear_value(void)
+	{
+		write_lock_guard lock(this);
+		clear_value_unlocked();
 	}
 
 	std::shared_ptr<value_container> value_container::copy(
 		bool containing_values)
 	{
-		binary_serializer serializer;
-		auto newC = std::make_shared<value_container>(serializer.serialize_to_string(*this),
-													  !containing_values);
-		if (!containing_values && newC)
+		if (!containing_values)
 		{
-			newC->clear_value();
+			return std::make_shared<value_container>(*this, true);
 		}
-		return newC;
+		return std::make_shared<value_container>(*this);
 	}
 
 	std::string value_container::source_id(void) const noexcept {
@@ -281,10 +730,9 @@ namespace kcenon::container
 
 		read_lock_guard lock(this);
 
-		for (const auto& val : optimized_units_) {
-			if (val.name == key) {
-				return val;
-			}
+		const size_t idx = find_unit_index_locked(key);
+		if (idx < optimized_units_.size()) {
+			return optimized_units_[idx];
 		}
 		return std::nullopt;
 	}
@@ -299,7 +747,7 @@ namespace kcenon::container
 		}
 
 		// Build index if not already built
-		if (!index_built_) {
+		if (!index_built_.load(std::memory_order_acquire)) {
 			build_index();
 		}
 
@@ -330,14 +778,12 @@ namespace kcenon::container
 		read_lock_guard lock(this);
 
 		for (const auto& key : keys) {
-			std::optional<optimized_value> found = std::nullopt;
-			for (const auto& val : optimized_units_) {
-				if (val.name == key) {
-					found = val;
-					break;
-				}
+			const size_t idx = find_unit_index_locked(key);
+			if (idx < optimized_units_.size()) {
+				results.emplace_back(optimized_units_[idx]);
+			} else {
+				results.emplace_back(std::nullopt);
 			}
-			results.push_back(std::move(found));
 		}
 
 		return results;
@@ -352,11 +798,9 @@ namespace kcenon::container
 		read_lock_guard lock(this);
 
 		for (const auto& key : keys) {
-			for (const auto& val : optimized_units_) {
-				if (val.name == key) {
-					results[std::string(key)] = val;
-					break;
-				}
+			const size_t idx = find_unit_index_locked(key);
+			if (idx < optimized_units_.size()) {
+				results.emplace(std::string(key), optimized_units_[idx]);
 			}
 		}
 
@@ -364,12 +808,260 @@ namespace kcenon::container
 	}
 
 	// =======================================================================
-	// MIGRATE-002: variant_value_v2 Support API Implementation
+	// Lazy hash index helpers for optimized_units_
 	// =======================================================================
+
+	void value_container::invalidate_unit_index_unlocked() const noexcept
+	{
+		unit_index_built_.store(false, std::memory_order_relaxed);
+		unit_index_slots_.clear();
+		unit_index_count_ = 0;
+	}
+
+	void value_container::insert_unit_index_entry_unlocked(
+		std::string_view key, size_t idx) const
+	{
+		if (unit_index_slots_.empty() ||
+			(unit_index_count_ + 1) * 2 > unit_index_slots_.size())
+		{
+			const size_t new_cap = unit_index_slots_.empty()
+				? next_power_of_two(std::max<size_t>(32, optimized_units_.size() * 2))
+				: unit_index_slots_.size() * 2;
+			std::vector<unit_index_slot> new_slots(new_cap);
+			const size_t mask = new_cap - 1;
+			for (const auto& old_slot : unit_index_slots_) {
+				if (old_slot.idx_plus_one == 0) {
+					continue;
+				}
+				size_t pos = old_slot.hash & mask;
+				while (new_slots[pos].idx_plus_one != 0) {
+					pos = (pos + 1) & mask;
+				}
+				new_slots[pos] = old_slot;
+			}
+			unit_index_slots_ = std::move(new_slots);
+		}
+
+		const size_t mask = unit_index_slots_.size() - 1;
+		const size_t h = std::hash<std::string_view>{}(key);
+		size_t pos = h & mask;
+		while (unit_index_slots_[pos].idx_plus_one != 0) {
+			const size_t existing_idx = unit_index_slots_[pos].idx_plus_one - 1;
+			if (unit_index_slots_[pos].hash == h &&
+				optimized_units_[existing_idx].name == key)
+			{
+				return;
+			}
+			pos = (pos + 1) & mask;
+		}
+		unit_index_slots_[pos] = unit_index_slot{h, idx + 1};
+		++unit_index_count_;
+	}
+
+	void value_container::rebuild_unit_index_unlocked() const
+	{
+		unit_index_slots_.clear();
+		unit_index_count_ = 0;
+		if (optimized_units_.empty()) {
+			return;
+		}
+		const size_t cap =
+			next_power_of_two(std::max<size_t>(32, optimized_units_.size() * 2));
+		unit_index_slots_.assign(cap, unit_index_slot{});
+		const size_t mask = cap - 1;
+
+		for (size_t i = 0; i < optimized_units_.size(); ++i) {
+			const std::string_view key = optimized_units_[i].name;
+			const size_t h = std::hash<std::string_view>{}(key);
+			size_t pos = h & mask;
+			bool duplicate = false;
+			while (unit_index_slots_[pos].idx_plus_one != 0) {
+				const size_t existing_idx = unit_index_slots_[pos].idx_plus_one - 1;
+				if (unit_index_slots_[pos].hash == h &&
+					optimized_units_[existing_idx].name == key)
+				{
+					duplicate = true;
+					break;
+				}
+				pos = (pos + 1) & mask;
+			}
+			if (!duplicate) {
+				unit_index_slots_[pos] = unit_index_slot{h, i + 1};
+				++unit_index_count_;
+			}
+		}
+	}
+
+	size_t value_container::find_unit_index_locked(
+		std::string_view key) const noexcept
+	{
+		if (!unit_index_built_.load(std::memory_order_acquire)) {
+			if (optimized_units_.size() < kLinearScanThreshold) {
+				for (size_t i = 0; i < optimized_units_.size(); ++i) {
+					if (optimized_units_[i].name == key) {
+						return i;
+					}
+				}
+				return kUnitIndexNpos;
+			}
+			try {
+				std::lock_guard<std::mutex> idx_lock(index_mutex_);
+				if (!unit_index_built_.load(std::memory_order_relaxed)) {
+					rebuild_unit_index_unlocked();
+					unit_index_built_.store(true, std::memory_order_release);
+				}
+			} catch (...) {
+				for (size_t i = 0; i < optimized_units_.size(); ++i) {
+					if (optimized_units_[i].name == key) {
+						return i;
+					}
+				}
+				return kUnitIndexNpos;
+			}
+		}
+
+		if (unit_index_slots_.empty()) {
+			return kUnitIndexNpos;
+		}
+		const size_t mask = unit_index_slots_.size() - 1;
+		const size_t h = std::hash<std::string_view>{}(key);
+		size_t pos = h & mask;
+		while (unit_index_slots_[pos].idx_plus_one != 0) {
+			const size_t idx = unit_index_slots_[pos].idx_plus_one - 1;
+			if (unit_index_slots_[pos].hash == h &&
+				optimized_units_[idx].name == key)
+			{
+				return idx;
+			}
+			pos = (pos + 1) & mask;
+		}
+		return kUnitIndexNpos;
+	}
+
+	size_t value_container::find_unit_index_unlocked(
+		std::string_view key) const noexcept
+	{
+		if (!unit_index_built_.load(std::memory_order_relaxed)) {
+			if (optimized_units_.size() < kLinearScanThreshold) {
+				for (size_t i = 0; i < optimized_units_.size(); ++i) {
+					if (optimized_units_[i].name == key) {
+						return i;
+					}
+				}
+				return kUnitIndexNpos;
+			}
+			try {
+				rebuild_unit_index_unlocked();
+				unit_index_built_.store(true, std::memory_order_relaxed);
+			} catch (...) {
+				for (size_t i = 0; i < optimized_units_.size(); ++i) {
+					if (optimized_units_[i].name == key) {
+						return i;
+					}
+				}
+				return kUnitIndexNpos;
+			}
+		}
+
+		if (unit_index_slots_.empty()) {
+			return kUnitIndexNpos;
+		}
+		const size_t mask = unit_index_slots_.size() - 1;
+		const size_t h = std::hash<std::string_view>{}(key);
+		size_t pos = h & mask;
+		while (unit_index_slots_[pos].idx_plus_one != 0) {
+			const size_t idx = unit_index_slots_[pos].idx_plus_one - 1;
+			if (unit_index_slots_[pos].hash == h &&
+				optimized_units_[idx].name == key)
+			{
+				return idx;
+			}
+			pos = (pos + 1) & mask;
+		}
+		return kUnitIndexNpos;
+	}
 
 	// =======================================================================
 	// Internal implementation method
 	// =======================================================================
+
+	void value_container::set_unit_unlocked(const optimized_value& val)
+	{
+		const size_t existing_idx = find_unit_index_unlocked(val.name);
+		if (existing_idx != kUnitIndexNpos) {
+			optimized_units_[existing_idx] = val;
+			changed_data_ = true;
+			return;
+		}
+
+		const bool is_stack = use_soo_ && val.is_stack_allocated();
+		const size_t new_idx = optimized_units_.size();
+		optimized_units_.push_back(val);
+		changed_data_ = true;
+
+		if (unit_index_built_.load(std::memory_order_relaxed)) {
+			try {
+				insert_unit_index_entry_unlocked(
+					optimized_units_[new_idx].name, new_idx);
+			} catch (...) {
+				invalidate_unit_index_unlocked();
+				throw;
+			}
+		} else if (optimized_units_.size() >= kLinearScanThreshold) {
+			try {
+				rebuild_unit_index_unlocked();
+				unit_index_built_.store(true, std::memory_order_relaxed);
+			} catch (...) {
+				invalidate_unit_index_unlocked();
+				throw;
+			}
+		}
+
+		if (is_stack) {
+			stack_allocations_.fetch_add(1, std::memory_order_relaxed);
+		} else {
+			heap_allocations_.fetch_add(1, std::memory_order_relaxed);
+		}
+	}
+
+	void value_container::set_unit_unlocked(optimized_value&& val)
+	{
+		const size_t existing_idx = find_unit_index_unlocked(val.name);
+		if (existing_idx != kUnitIndexNpos) {
+			optimized_units_[existing_idx] = std::move(val);
+			changed_data_ = true;
+			return;
+		}
+
+		const bool is_stack = use_soo_ && val.is_stack_allocated();
+		const size_t new_idx = optimized_units_.size();
+		optimized_units_.push_back(std::move(val));
+		changed_data_ = true;
+
+		if (unit_index_built_.load(std::memory_order_relaxed)) {
+			try {
+				insert_unit_index_entry_unlocked(
+					optimized_units_[new_idx].name, new_idx);
+			} catch (...) {
+				invalidate_unit_index_unlocked();
+				throw;
+			}
+		} else if (optimized_units_.size() >= kLinearScanThreshold) {
+			try {
+				rebuild_unit_index_unlocked();
+				unit_index_built_.store(true, std::memory_order_relaxed);
+			} catch (...) {
+				invalidate_unit_index_unlocked();
+				throw;
+			}
+		}
+
+		if (is_stack) {
+			stack_allocations_.fetch_add(1, std::memory_order_relaxed);
+		} else {
+			heap_allocations_.fetch_add(1, std::memory_order_relaxed);
+		}
+	}
 
 	void value_container::set_unit_impl(const optimized_value& val)
 	{
@@ -383,25 +1075,22 @@ namespace kcenon::container
 		}
 
 		write_lock_guard lock(this);
+		set_unit_unlocked(val);
+	}
 
-		// Check if key already exists
-		for (auto& existing : optimized_units_) {
-			if (existing.name == val.name) {
-				existing = val;
-				changed_data_ = true;
-				return;
-			}
+	void value_container::set_unit_impl(optimized_value&& val)
+	{
+		// Record metrics if enabled
+		auto timer = metrics_manager::make_timer(
+			metrics_manager::get().write_latency,
+			&metrics_manager::get().timing.total_write_ns);
+		if (metrics_manager::is_enabled())
+		{
+			metrics_manager::get().operations.writes.fetch_add(1, std::memory_order_relaxed);
 		}
 
-		// Key doesn't exist, add new value
-		optimized_units_.push_back(val);
-		changed_data_ = true;
-
-		if (use_soo_ && val.is_stack_allocated()) {
-			stack_allocations_.fetch_add(1, std::memory_order_relaxed);
-		} else {
-			heap_allocations_.fetch_add(1, std::memory_order_relaxed);
-		}
+		write_lock_guard lock(this);
+		set_unit_unlocked(std::move(val));
 	}
 
 	// =======================================================================
@@ -414,10 +1103,29 @@ namespace kcenon::container
 		return *this;
 	}
 
+	value_container& value_container::set(optimized_value&& val)
+	{
+		set_unit_impl(std::move(val));
+		return *this;
+	}
+
 	value_container& value_container::set_all(std::span<const optimized_value> vals)
 	{
+		if (vals.empty()) {
+			return *this;
+		}
+		auto timer = metrics_manager::make_timer(
+			metrics_manager::get().write_latency,
+			&metrics_manager::get().timing.total_write_ns);
+		if (metrics_manager::is_enabled())
+		{
+			metrics_manager::get().operations.writes.fetch_add(vals.size(), std::memory_order_relaxed);
+		}
+
+		write_lock_guard lock(this);
+		optimized_units_.reserve(optimized_units_.size() + vals.size());
 		for (const auto& val : vals) {
-			set_unit_impl(val);
+			set_unit_unlocked(val);
 		}
 		return *this;
 	}
@@ -425,13 +1133,7 @@ namespace kcenon::container
 	bool value_container::contains(std::string_view key) const noexcept
 	{
 		read_lock_guard lock(this);
-
-		for (const auto& val : optimized_units_) {
-			if (val.name == key) {
-				return true;
-			}
-		}
-		return false;
+		return find_unit_index_locked(key) != kUnitIndexNpos;
 	}
 
 	// =======================================================================
@@ -445,6 +1147,7 @@ namespace kcenon::container
 		}
 
 		write_lock_guard lock(this);
+		invalidate_unit_index_unlocked();
 
 		// Pre-allocate for efficiency
 		optimized_units_.reserve(optimized_units_.size() + values.size());
@@ -472,6 +1175,7 @@ namespace kcenon::container
 		}
 
 		write_lock_guard lock(this);
+		invalidate_unit_index_unlocked();
 
 		// Apply reserve hint or use values.size()
 		size_t reserve_size = reserve_hint > 0 ? reserve_hint : values.size();
@@ -501,14 +1205,7 @@ namespace kcenon::container
 		read_lock_guard lock(this);
 
 		for (const auto& key : keys) {
-			bool found = false;
-			for (const auto& val : optimized_units_) {
-				if (val.name == key) {
-					found = true;
-					break;
-				}
-			}
-			results.push_back(found);
+			results.push_back(find_unit_index_locked(key) != kUnitIndexNpos);
 		}
 
 		return results;
@@ -540,6 +1237,7 @@ namespace kcenon::container
 
 		size_t removed = original_size - optimized_units_.size();
 		if (removed > 0) {
+			invalidate_unit_index_unlocked();
 			changed_data_ = true;
 		}
 
@@ -553,17 +1251,16 @@ namespace kcenon::container
 	{
 		write_lock_guard lock(this);
 
-		for (auto& val : optimized_units_) {
-			if (val.name == key) {
-				// Compare current value with expected
-				if (val.data == expected) {
-					val.data = std::move(new_value);
-					val.type = static_cast<value_types>(val.data.index());
-					changed_data_ = true;
-					return true;
-				}
-				return false;
+		const size_t idx = find_unit_index_unlocked(key);
+		if (idx != kUnitIndexNpos) {
+			auto& val = optimized_units_[idx];
+			if (val.data == expected) {
+				val.data = std::move(new_value);
+				val.type = static_cast<value_types>(val.data.index());
+				changed_data_ = true;
+				return true;
 			}
+			return false;
 		}
 
 		return false;
@@ -583,15 +1280,14 @@ namespace kcenon::container
 
 		for (const auto& update : updates) {
 			bool updated = false;
-			for (auto& val : optimized_units_) {
-				if (val.name == update.key) {
-					if (val.data == update.expected) {
-						val.data = update.new_value;
-						val.type = static_cast<value_types>(val.data.index());
-						changed_data_ = true;
-						updated = true;
-					}
-					break;
+			const size_t idx = find_unit_index_unlocked(update.key);
+			if (idx != kUnitIndexNpos) {
+				auto& val = optimized_units_[idx];
+				if (val.data == update.expected) {
+					val.data = update.new_value;
+					val.type = static_cast<value_types>(val.data.index());
+					changed_data_ = true;
+					updated = true;
 				}
 			}
 			results.push_back(updated);
@@ -614,69 +1310,50 @@ namespace kcenon::container
 	void value_container::ensure_index_built() const
 	{
 		read_lock_guard lock(this);
-		if (!index_built_) {
+		if (!index_built_.load(std::memory_order_acquire)) {
 			build_index();
 		}
 	}
 
 	void value_container::build_index() const
 	{
-		if (index_built_ || !raw_data_ptr_) {
+		if (index_built_.load(std::memory_order_acquire) || !raw_data_ptr_) {
 			return;
 		}
 
-		value_index_ = std::vector<value_index_entry>();
+		std::lock_guard<std::mutex> idx_lock(index_mutex_);
+		if (index_built_.load(std::memory_order_relaxed) || !raw_data_ptr_) {
+			return;
+		}
+
+		std::vector<value_index_entry> entries;
 		const std::string& data = *raw_data_ptr_;
+		const std::string_view data_sv(data);
 
-		// Find the @data section
-		// Match both single and double braces for @data section
-		std::regex reData("@data=\\s*\\{\\{?\\s*(.*?)\\s*\\}\\}?;");
-		std::smatch dataMatch;
-		if (!std::regex_search(data, dataMatch, reData)) {
-			index_built_ = true;
-			return;
+		std::string_view full_match;
+		std::string_view inner_view;
+		if (find_tagged_section(data_sv, "@data=", 0, full_match, inner_view)) {
+			for_each_data_item(inner_view,
+				[&data, &entries](std::string_view name_sv,
+								  value_types vt,
+								  std::string_view val_sv) -> bool {
+					value_index_entry entry;
+					entry.name = name_sv;
+					entry.type = vt;
+					entry.value_offset = static_cast<size_t>(val_sv.data() - data.data());
+					entry.value_length = val_sv.size();
+					entries.push_back(entry);
+					return true;
+				});
 		}
 
-		// Get the position of the data section in the original string
-		size_t dataStart = static_cast<size_t>(dataMatch.position(1));
-		std::string dataInside = dataMatch[1].str();
-
-		// Parse items: [name,type,data];
-		std::regex reItems("\\[(\\w+),\\s*(\\w+),\\s*(.*?)\\];");
-		auto it = std::sregex_iterator(dataInside.begin(), dataInside.end(), reItems);
-		auto end = std::sregex_iterator();
-
-		for (; it != end; ++it) {
-			value_index_entry entry;
-
-			// Calculate offsets into the original raw data
-			size_t matchPos = static_cast<size_t>(it->position());
-			size_t nameStart = dataStart + matchPos + 1; // +1 for '['
-			size_t nameLen = (*it)[1].length();
-
-			// Store name as string_view into raw data
-			entry.name = std::string_view(data.data() + nameStart, nameLen);
-
-			// Parse type
-			std::string typeStr = (*it)[2].str();
-			entry.type = convert_value_type(typeStr);
-
-			// Calculate value offset and length
-			// Value starts after [name,type,
-			size_t valueStart = dataStart + matchPos + 1 + nameLen + 1 + (*it)[2].length() + 1;
-			// +1 for '[', +1 for first ',', +1 for second ','
-			entry.value_offset = valueStart;
-			entry.value_length = (*it)[3].length();
-
-			value_index_->push_back(entry);
-		}
-
-		index_built_ = true;
+		value_index_ = std::move(entries);
+		index_built_.store(true, std::memory_order_release);
 	}
 
 	// =======================================================================
 
-	void value_container::initialize(void)
+	void value_container::initialize_unlocked() noexcept
 	{
 		source_id_.clear();
 		source_sub_id_.clear();
@@ -685,15 +1362,21 @@ namespace kcenon::container
 		message_type_ = "data_container";
 		version_ = "1.0";
 
-		clear_value();
+		clear_value_unlocked();
+	}
+
+	void value_container::initialize(void)
+	{
+		write_lock_guard lock(this);
+		initialize_unlocked();
 	}
 
 	// Note: serialize_impl() removed in Issue #315
 	// Serialization logic moved to binary_serializer strategy class
 	// See: core/serializers/binary_serializer.cpp
 
-	bool value_container::deserialize(const std::string& data_str,
-									  bool parse_only_header)
+	bool value_container::deserialize_impl(std::string_view data_str,
+										   bool parse_only_header)
 	{
 		// Record metrics if enabled
 		auto timer = metrics_manager::make_timer(
@@ -704,50 +1387,97 @@ namespace kcenon::container
 			metrics_manager::get().operations.deserializations.fetch_add(1, std::memory_order_relaxed);
 		}
 
-		initialize();
+		write_lock_guard lock(this);
+		initialize_unlocked();
 		if (data_str.empty())
+		{
 			return false;
-
-		// Remove newlines
-		std::regex newlineRe("\\r\\n?|\\n");
-		std::string clean = std::regex_replace(data_str, newlineRe, "");
-
-		// parse header portion - matches both single and double braces
-		std::regex fullRe("@header=\\s*\\{\\{?\\s*(.*?)\\s*\\}\\}?;");
-		std::smatch match;
-		if (!std::regex_search(clean, match, fullRe))
-		{
-			// No header => parse as data only
-			return deserialize_values(clean, parse_only_header);
-		}
-		// match[1] => inside the header
-		std::string headerInside = match[1].str();
-		std::regex pairRe("\\[(\\w+),(.*?)\\];");
-		auto it = std::sregex_iterator(headerInside.begin(), headerInside.end(),
-									   pairRe);
-		auto end = std::sregex_iterator();
-		for (; it != end; ++it)
-		{
-			parsing((*it)[1].str(), std::to_string(TARGET_ID), (*it)[2].str(), target_id_);
-			parsing((*it)[1].str(), std::to_string(TARGET_SUB_ID), (*it)[2].str(), target_sub_id_);
-			parsing((*it)[1].str(), std::to_string(SOURCE_ID), (*it)[2].str(), source_id_);
-			parsing((*it)[1].str(), std::to_string(SOURCE_SUB_ID), (*it)[2].str(), source_sub_id_);
-			parsing((*it)[1].str(), std::to_string(MESSAGE_TYPE), (*it)[2].str(), message_type_);
-			parsing((*it)[1].str(), std::to_string(MESSAGE_VERSION), (*it)[2].str(), version_);
 		}
 
-		return deserialize_values(clean, parse_only_header);
+		std::string scratch;
+		const std::string_view clean = strip_newlines_if_needed(data_str, scratch);
+
+		std::string_view header_full;
+		std::string_view header_inner;
+		size_t data_search_from = 0;
+		if (find_tagged_section(clean, "@header=", 0, header_full, header_inner))
+		{
+			data_search_from =
+				static_cast<size_t>((header_full.data() - clean.data()) + header_full.size());
+
+			size_t pos = 0;
+			while (pos < header_inner.size())
+			{
+				const size_t open_br = header_inner.find('[', pos);
+				if (open_br == std::string_view::npos)
+				{
+					break;
+				}
+				const size_t comma = header_inner.find(',', open_br + 1);
+				if (comma == std::string_view::npos)
+				{
+					break;
+				}
+				const std::string_view key_sv =
+					header_inner.substr(open_br + 1, comma - (open_br + 1));
+				if (!is_word_token(key_sv))
+				{
+					pos = open_br + 1;
+					continue;
+				}
+				const size_t close_br = header_inner.find("];", comma + 1);
+				if (close_br == std::string_view::npos)
+				{
+					break;
+				}
+				const std::string_view val_sv = trim_ascii_spaces(
+					header_inner.substr(comma + 1, close_br - (comma + 1)));
+
+				if (key_sv == "1")
+				{
+					target_id_.assign(val_sv);
+				}
+				else if (key_sv == "2")
+				{
+					target_sub_id_.assign(val_sv);
+				}
+				else if (key_sv == "3")
+				{
+					source_id_.assign(val_sv);
+				}
+				else if (key_sv == "4")
+				{
+					source_sub_id_.assign(val_sv);
+				}
+				else if (key_sv == "5")
+				{
+					message_type_.assign(val_sv);
+				}
+				else if (key_sv == "6")
+				{
+					version_.assign(val_sv);
+				}
+
+				pos = close_br + 2;
+			}
+		}
+
+		return deserialize_values(clean.substr(data_search_from), parse_only_header);
+	}
+
+	bool value_container::deserialize(const std::string& data_str,
+									  bool parse_only_header)
+	{
+		return deserialize_impl(std::string_view(data_str), parse_only_header);
 	}
 
 bool value_container::deserialize(const std::vector<uint8_t>& data_array,
 					  bool parse_only_header)
 {
-	auto [strVal, err] = convert_string::to_string(data_array);
-	if (!err.empty())
-	{
-		return false;
-	}
-	return deserialize(strVal, parse_only_header);
+	return deserialize_impl(
+		std::string_view(reinterpret_cast<const char*>(data_array.data()),
+						 data_array.size()),
+		parse_only_header);
 }
 
 // =============================================================================
@@ -924,7 +1654,27 @@ void value_container::clear_validation_errors() noexcept
 							error_codes::make_message(error_codes::empty_key),
 							"container_system"});
 				}
-				set_unit_impl(val);
+			}
+
+			if (vals.empty())
+			{
+				return kcenon::common::ok();
+			}
+
+			auto timer = metrics_manager::make_timer(
+				metrics_manager::get().write_latency,
+				&metrics_manager::get().timing.total_write_ns);
+			if (metrics_manager::is_enabled())
+			{
+				metrics_manager::get().operations.writes.fetch_add(
+					vals.size(), std::memory_order_relaxed);
+			}
+
+			write_lock_guard lock(this);
+			optimized_units_.reserve(optimized_units_.size() + vals.size());
+			for (const auto& val : vals)
+			{
+				set_unit_unlocked(val);
 			}
 			return kcenon::common::ok();
 		}
@@ -958,11 +1708,7 @@ void value_container::clear_validation_errors() noexcept
 				deserialize_values(data_string_, false);
 			}
 
-			auto it = std::find_if(optimized_units_.begin(), optimized_units_.end(),
-								   [&target_name](const optimized_value& ov)
-								   { return (ov.name == target_name); });
-
-			if (it == optimized_units_.end())
+			if (find_unit_index_unlocked(target_name) == kUnitIndexNpos)
 			{
 				return kcenon::common::VoidResult(
 					kcenon::common::error_info{
@@ -978,6 +1724,7 @@ void value_container::clear_validation_errors() noexcept
 							   { return (ov.name == target_name); }),
 				optimized_units_.end());
 
+			invalidate_unit_index_unlocked();
 			changed_data_ = true;
 			return kcenon::common::ok();
 		}
@@ -1183,34 +1930,27 @@ void value_container::clear_validation_errors() noexcept
 	// MessagePack Internal Deserialization Implementation (Issue #234, #299)
 	// =======================================================================
 
-	bool value_container::from_msgpack_impl(const std::vector<uint8_t>& data)
+	bool value_container::from_msgpack_parse(std::span<const uint8_t> data, size_t depth)
 	{
-		// Record metrics if enabled
-		auto timer = metrics_manager::make_timer(
-			metrics_manager::get().deserialize_latency,
-			&metrics_manager::get().timing.total_deserialize_ns);
-		if (metrics_manager::is_enabled())
-		{
-			metrics_manager::get().operations.deserializations.fetch_add(1, std::memory_order_relaxed);
-		}
+		constexpr size_t kMaxMsgpackDepth = 64;
+		constexpr size_t kMinNestedContainerBytes = 17;
 
-		if (data.empty())
+		if (depth >= kMaxMsgpackDepth || data.empty())
 		{
 			return false;
 		}
-
-		initialize();
 
 		msgpack_decoder decoder(data);
 
-		// Expect outer map
+		// Expect outer map with exact "header" and "values" schema
 		auto outer_count = decoder.read_map_header();
-		if (!outer_count)
+		if (!outer_count || *outer_count != 2)
 		{
 			return false;
 		}
 
-		std::unique_lock<std::shared_mutex> lock(mutex_);
+		bool has_header = false;
+		bool has_values = false;
 
 		for (size_t i = 0; i < *outer_count; ++i)
 		{
@@ -1222,8 +1962,14 @@ void value_container::clear_validation_errors() noexcept
 
 			if (*key == "header")
 			{
+				if (has_header)
+				{
+					return false;
+				}
+				has_header = true;
+
 				auto header_count = decoder.read_map_header();
-				if (!header_count)
+				if (!header_count || *header_count > decoder.remaining())
 				{
 					return false;
 				}
@@ -1239,37 +1985,49 @@ void value_container::clear_validation_errors() noexcept
 
 					if (*hkey == "target_id")
 					{
-						target_id_ = *hval;
+						target_id_ = std::move(*hval);
 					}
 					else if (*hkey == "target_sub_id")
 					{
-						target_sub_id_ = *hval;
+						target_sub_id_ = std::move(*hval);
 					}
 					else if (*hkey == "source_id")
 					{
-						source_id_ = *hval;
+						source_id_ = std::move(*hval);
 					}
 					else if (*hkey == "source_sub_id")
 					{
-						source_sub_id_ = *hval;
+						source_sub_id_ = std::move(*hval);
 					}
 					else if (*hkey == "message_type")
 					{
-						message_type_ = *hval;
+						message_type_ = std::move(*hval);
 					}
 					else if (*hkey == "version")
 					{
-						version_ = *hval;
+						version_ = std::move(*hval);
+					}
+					else
+					{
+						return false;
 					}
 				}
 			}
 			else if (*key == "values")
 			{
-				auto values_count = decoder.read_map_header();
-				if (!values_count)
+				if (has_values)
 				{
 					return false;
 				}
+				has_values = true;
+
+				auto values_count = decoder.read_map_header();
+				if (!values_count || *values_count > decoder.remaining())
+				{
+					return false;
+				}
+
+				optimized_units_.reserve(*values_count);
 
 				for (size_t j = 0; j < *values_count; ++j)
 				{
@@ -1280,14 +2038,17 @@ void value_container::clear_validation_errors() noexcept
 					}
 
 					optimized_value val;
-					val.name = *vkey;
+					val.name = std::move(*vkey);
 
 					// Read value based on type
 					auto type = decoder.peek_type();
 					switch (type)
 					{
 					case msgpack_type::nil:
-						decoder.read_nil();
+						if (!decoder.read_nil())
+						{
+							return false;
+						}
 						val.type = value_types::null_value;
 						val.data = std::monostate{};
 						break;
@@ -1363,7 +2124,7 @@ void value_container::clear_validation_errors() noexcept
 								return false;
 							}
 							val.type = value_types::string_value;
-							val.data = *s;
+							val.data = std::move(*s);
 						}
 						break;
 
@@ -1374,19 +2135,29 @@ void value_container::clear_validation_errors() noexcept
 							{
 								return false;
 							}
-							// Probe: try to decode as a nested container first.
-							// Nested containers are serialized as msgpack binary
-							// containing a msgpack-encoded map with "header"/"values" keys.
-							auto nested = std::make_shared<value_container>();
-							if (b->size() >= 2 && nested->from_msgpack_impl(*b))
+							// Only probe as nested container when the blob has a plausible
+							// container map header (>=2 entries) and minimum payload size,
+							// and require full schema + EOF match before replacing bytes_value.
+							bool decoded_nested = false;
+							if (b->size() >= kMinNestedContainerBytes &&
+								(((*b)[0] >= 0x82 && (*b)[0] <= 0x8f) ||
+								 (*b)[0] == msgpack_format::MAP16 ||
+								 (*b)[0] == msgpack_format::MAP32))
 							{
-								val.type = value_types::container_value;
-								val.data = nested;
+								value_container nested_candidate;
+								nested_candidate.initialize_unlocked();
+								if (nested_candidate.from_msgpack_parse(*b, depth + 1))
+								{
+									val.type = value_types::container_value;
+									val.data = std::make_shared<value_container>(
+										std::move(nested_candidate));
+									decoded_nested = true;
+								}
 							}
-							else
+							if (!decoded_nested)
 							{
 								val.type = value_types::bytes_value;
-								val.data = *b;
+								val.data = std::move(*b);
 							}
 						}
 						break;
@@ -1449,25 +2220,72 @@ void value_container::clear_validation_errors() noexcept
 						break;
 
 					default:
-						// Skip unknown types
-						val.type = value_types::null_value;
-						val.data = std::monostate{};
-						break;
+						return false;
 					}
 
 					optimized_units_.push_back(std::move(val));
 				}
 			}
+			else
+			{
+				return false;
+			}
+		}
+
+		if (!has_header || !has_values || !decoder.eof())
+		{
+			return false;
 		}
 
 		parsed_data_ = true;
 		changed_data_ = false;
+		return true;
+	}
 
+	bool value_container::from_msgpack_impl(std::span<const uint8_t> data)
+	{
+		// Record metrics if enabled
+		auto timer = metrics_manager::make_timer(
+			metrics_manager::get().deserialize_latency,
+			&metrics_manager::get().timing.total_deserialize_ns);
+		if (metrics_manager::is_enabled())
+		{
+			metrics_manager::get().operations.deserializations.fetch_add(1, std::memory_order_relaxed);
+		}
+
+		if (data.empty())
+		{
+			return false;
+		}
+
+		value_container parsed;
+		parsed.initialize_unlocked();
+		if (!parsed.from_msgpack_parse(data, 0))
+		{
+			return false;
+		}
+
+		write_lock_guard lock(this);
+		invalidate_unit_index_unlocked();
+		value_index_.reset();
+		index_built_.store(false, std::memory_order_relaxed);
+		raw_data_ptr_.reset();
+		zero_copy_mode_ = false;
+		parsed_data_ = true;
+		changed_data_ = false;
+		data_string_ = "@data={{}};";
+		source_id_ = std::move(parsed.source_id_);
+		source_sub_id_ = std::move(parsed.source_sub_id_);
+		target_id_ = std::move(parsed.target_id_);
+		target_sub_id_ = std::move(parsed.target_sub_id_);
+		message_type_ = std::move(parsed.message_type_);
+		version_ = std::move(parsed.version_);
+		optimized_units_ = std::move(parsed.optimized_units_);
 		return true;
 	}
 
 	value_container::serialization_format value_container::detect_format(
-		const std::vector<uint8_t>& data)
+		std::span<const uint8_t> data)
 	{
 		if (data.empty())
 		{
@@ -1484,9 +2302,15 @@ void value_container::clear_validation_errors() noexcept
 			return serialization_format::msgpack;
 		}
 
-		// Check for text-based formats (convert to string for analysis)
+		// Check for text-based formats (zero-copy view)
 		std::string_view str_view(reinterpret_cast<const char*>(data.data()), data.size());
 		return detect_format(str_view);
+	}
+
+	value_container::serialization_format value_container::detect_format(
+		const std::vector<uint8_t>& data)
+	{
+		return detect_format(std::span<const uint8_t>(data));
 	}
 
 	value_container::serialization_format value_container::detect_format(
@@ -1556,22 +2380,38 @@ void value_container::clear_validation_errors() noexcept
 			metrics_manager::get().operations.serializations.fetch_add(1, std::memory_order_relaxed);
 		}
 
-		// Convert internal format enum to serializer format enum
-		auto serializer_fmt = static_cast<kcenon::container::serialization_format>(
-			static_cast<int>(fmt));
-
-		// Use serializer factory to create appropriate serializer
-		auto serializer = serializer_factory::create(serializer_fmt);
-		if (!serializer)
+		// Dispatch directly to stateless stack-allocated serializers
+		switch (fmt)
 		{
+		case serialization_format::binary:
+		{
+			binary_serializer serializer;
+			return serializer.serialize(*this);
+		}
+		case serialization_format::json:
+		{
+			json_serializer serializer;
+			return serializer.serialize(*this);
+		}
+		case serialization_format::xml:
+		{
+			xml_serializer serializer;
+			return serializer.serialize(*this);
+		}
+		case serialization_format::msgpack:
+		{
+			msgpack_serializer serializer;
+			return serializer.serialize(*this);
+		}
+		case serialization_format::auto_detect:
+		case serialization_format::unknown:
+		default:
 			return kcenon::common::Result<std::vector<uint8_t>>(
 				kcenon::common::error_info{
 					error_codes::invalid_format,
 					"Cannot serialize with auto_detect or unknown format",
 					"container_system"});
 		}
-
-		return serializer->serialize(*this);
 	}
 
 	kcenon::common::Result<std::string> value_container::serialize_string(
@@ -1649,9 +2489,8 @@ void value_container::clear_validation_errors() noexcept
 	kcenon::common::VoidResult value_container::deserialize(
 		std::span<const uint8_t> data) noexcept
 	{
-		// Auto-detect format
-		std::vector<uint8_t> data_vec(data.begin(), data.end());
-		auto fmt = detect_format(data_vec);
+		// Auto-detect format without copying
+		auto fmt = detect_format(data);
 		return deserialize(data, fmt);
 	}
 
@@ -1661,11 +2500,10 @@ void value_container::clear_validation_errors() noexcept
 	{
 		try
 		{
-			// Handle auto-detect
+			// Handle auto-detect without copying
 			if (fmt == serialization_format::auto_detect)
 			{
-				std::vector<uint8_t> data_vec(data.begin(), data.end());
-				fmt = detect_format(data_vec);
+				fmt = detect_format(data);
 			}
 
 			switch (fmt)
@@ -1674,14 +2512,21 @@ void value_container::clear_validation_errors() noexcept
 			case serialization_format::json:
 			case serialization_format::xml:
 			{
-				// Convert to string for text-based formats
-				std::string str_data(data.begin(), data.end());
-				return deserialize_result(str_data, false);
+				const std::string_view sv(
+					reinterpret_cast<const char*>(data.data()), data.size());
+				if (deserialize_impl(sv, false))
+				{
+					return kcenon::common::ok();
+				}
+				return kcenon::common::VoidResult(
+					kcenon::common::error_info{
+						error_codes::deserialization_failed,
+						error_codes::make_message(error_codes::deserialization_failed, "byte span data"),
+						"container_system"});
 			}
 			case serialization_format::msgpack:
 			{
-				std::vector<uint8_t> data_vec(data.begin(), data.end());
-				if (from_msgpack_impl(data_vec))
+				if (from_msgpack_impl(data))
 				{
 					return kcenon::common::ok();
 				}
@@ -1744,12 +2589,21 @@ void value_container::clear_validation_errors() noexcept
 			case serialization_format::json:
 			case serialization_format::xml:
 			{
-				return deserialize_result(std::string(data), false);
+				if (deserialize_impl(data, false))
+				{
+					return kcenon::common::ok();
+				}
+				return kcenon::common::VoidResult(
+					kcenon::common::error_info{
+						error_codes::deserialization_failed,
+						error_codes::make_message(error_codes::deserialization_failed, "string data"),
+						"container_system"});
 			}
 			case serialization_format::msgpack:
 			{
-				std::vector<uint8_t> data_vec(data.begin(), data.end());
-				if (from_msgpack_impl(data_vec))
+				const std::span<const uint8_t> span(
+					reinterpret_cast<const uint8_t*>(data.data()), data.size());
+				if (from_msgpack_impl(span))
 				{
 					return kcenon::common::ok();
 				}
@@ -1789,23 +2643,59 @@ void value_container::clear_validation_errors() noexcept
 
 	// =======================================================================
 
+	size_t value_container::estimate_datas_size_unlocked() const noexcept
+	{
+		if (!parsed_data_)
+		{
+			return data_string_.size();
+		}
+		size_t est = 16;
+		for (const auto& u : optimized_units_)
+		{
+			est += u.name.size() + 12;
+			if (u.type == value_types::string_value)
+			{
+				est += std::get<std::string>(u.data).size();
+			}
+			else if (u.type != value_types::null_value)
+			{
+				est += 16;
+			}
+		}
+		return est;
+	}
+
+	void value_container::append_datas_unlocked(std::string& out) const
+	{
+		if (!parsed_data_)
+		{
+			out.append(data_string_);
+			return;
+		}
+		out.append("@data={{");
+		for (const auto& u : optimized_units_)
+		{
+			out.push_back('[');
+			out.append(u.name);
+			out.push_back(',');
+			out.append(get_string_from_type(u.type));
+			out.push_back(',');
+			append_variant_text(out, u.data, u.type);
+			out.append("];");
+		}
+		out.append("}};");
+	}
+
 	std::string value_container::datas(void) const
 	{
+		read_lock_guard lock(this);
 		if (!parsed_data_)
 		{
 			return data_string_;
 		}
-		// Rebuild from top-level units
 		std::string result;
-		formatter::format_to(std::back_inserter(result), "@data={{{{");
-	for (auto& u : optimized_units_)
-	{
-		std::string value_str = variant_helpers::to_string(u.data, u.type);
-		std::string type_str = convert_value_type(u.type);
-		formatter::format_to(std::back_inserter(result), "[{},{},{}];",
-							 u.name, type_str, value_str);
-	}
-		formatter::format_to(std::back_inserter(result), "}}}};");
+		result.reserve(estimate_datas_size_unlocked());
+		append_datas_unlocked(result);
 		return result;
 	}
 
@@ -2091,125 +2981,169 @@ void value_container::clear_validation_errors() noexcept
 		return result;
 	}
 
-	bool value_container::deserialize_values(const std::string& data,
+	bool value_container::deserialize_values(std::string_view data,
 											 bool parse_only_header)
 	{
 		if (!optimized_units_.empty())
 		{
 			optimized_units_.clear();
 		}
+		invalidate_unit_index_unlocked();
 		changed_data_ = false;
 
-		// Match both single and double braces for @data section
-		std::regex reData("@data=\\s*\\{\\{?\\s*(.*?)\\s*\\}\\}?;");
-		std::smatch match;
-		if (!std::regex_search(data, match, reData))
+		std::string_view full_match;
+		std::string_view inner_view;
+		if (!find_tagged_section(data, "@data=", 0, full_match, inner_view))
 		{
 			data_string_ = "@data={{}}";
 			parsed_data_ = true;
 			return false;
 		}
-		data_string_ = match[0];
 
 		if (parse_only_header)
 		{
+			if (full_match.data() != data_string_.data() ||
+				full_match.size() != data_string_.size())
+			{
+				data_string_.assign(full_match);
+			}
 			parsed_data_ = false;
 			return true;
 		}
 		parsed_data_ = true;
 
-	// Parse items: [name,type,data];
-	std::regex reItems("\\[(\\w+),\\s*(\\w+),\\s*(.*?)\\];");
-	auto it = std::sregex_iterator(data_string_.begin(), data_string_.end(),
-								   reItems);
-	auto end = std::sregex_iterator();
+		bool parse_ok = true;
+		for_each_data_item(inner_view,
+			[this, &parse_ok](std::string_view name_sv,
+							  value_types vt,
+							  std::string_view val_sv) -> bool {
+				optimized_value ov;
+				ov.name.assign(name_sv);
+				ov.type = vt;
 
-	for (; it != end; ++it)
-	{
-		auto nameStr = (*it)[1].str();
-		auto typeStr = (*it)[2].str();
-		auto dataStr = (*it)[3].str();
+				switch (vt)
+				{
+				case value_types::null_value:
+					ov.data = std::monostate{};
+					break;
+				case value_types::bool_value:
+					ov.data = (val_sv == "true" || val_sv == "1");
+					break;
+				case value_types::short_value:
+				{
+					short v = 0;
+					if (!parse_integral_sv(val_sv, v)) { parse_ok = false; return false; }
+					ov.data = v;
+					break;
+				}
+				case value_types::ushort_value:
+				{
+					unsigned short v = 0;
+					if (!parse_integral_sv(val_sv, v)) { parse_ok = false; return false; }
+					ov.data = v;
+					break;
+				}
+				case value_types::int_value:
+				{
+					int v = 0;
+					if (!parse_integral_sv(val_sv, v)) { parse_ok = false; return false; }
+					ov.data = v;
+					break;
+				}
+				case value_types::uint_value:
+				{
+					unsigned int v = 0;
+					if (!parse_integral_sv(val_sv, v)) { parse_ok = false; return false; }
+					ov.data = v;
+					break;
+				}
+				case value_types::long_value:
+				{
+					long v = 0;
+					if (!parse_integral_sv(val_sv, v)) { parse_ok = false; return false; }
+					ov.data = v;
+					break;
+				}
+				case value_types::ulong_value:
+				{
+					unsigned long v = 0;
+					if (!parse_integral_sv(val_sv, v)) { parse_ok = false; return false; }
+					ov.data = v;
+					break;
+				}
+				case value_types::llong_value:
+				{
+					long long v = 0;
+					if (!parse_integral_sv(val_sv, v)) { parse_ok = false; return false; }
+					ov.data = v;
+					break;
+				}
+				case value_types::ullong_value:
+				{
+					unsigned long long v = 0;
+					if (!parse_integral_sv(val_sv, v)) { parse_ok = false; return false; }
+					ov.data = v;
+					break;
+				}
+				case value_types::float_value:
+				{
+					float v = 0.0f;
+					if (!parse_float_sv(val_sv, v)) { parse_ok = false; return false; }
+					ov.data = v;
+					break;
+				}
+				case value_types::double_value:
+				{
+					double v = 0.0;
+					if (!parse_float_sv(val_sv, v)) { parse_ok = false; return false; }
+					ov.data = v;
+					break;
+				}
+				case value_types::string_value:
+					ov.data = std::string(val_sv);
+					break;
+				case value_types::bytes_value:
+				{
+					ov.data = std::vector<uint8_t>(val_sv.begin(), val_sv.end());
+					break;
+				}
+				case value_types::container_value:
+				{
+					auto nested = std::make_shared<value_container>();
+					if (!val_sv.empty() && nested->deserialize_impl(val_sv, false))
+					{
+						ov.data = std::move(nested);
+					}
+					else
+					{
+						ov.data = std::monostate{};
+					}
+					break;
+				}
+				default:
+					ov.data = std::monostate{};
+					break;
+				}
 
-		// Convert string -> value_types
-		auto vt = convert_value_type(typeStr);
+				optimized_units_.push_back(std::move(ov));
+				return true;
+			});
 
-		// Create optimized_value and populate variant based on type
-		optimized_value ov;
-		ov.name = nameStr;
-		ov.type = vt;
-
-		// Parse data string into appropriate variant type
-		switch (vt)
+		if (!parse_ok)
 		{
-		case value_types::null_value:
-			ov.data = std::monostate{};
-			break;
-		case value_types::bool_value:
-			ov.data = (dataStr == "true" || dataStr == "1");
-			break;
-		case value_types::short_value:
-			ov.data = static_cast<short>(std::stoi(dataStr));
-			break;
-		case value_types::ushort_value:
-			ov.data = static_cast<unsigned short>(std::stoul(dataStr));
-			break;
-		case value_types::int_value:
-			ov.data = std::stoi(dataStr);
-			break;
-		case value_types::uint_value:
-			ov.data = static_cast<unsigned int>(std::stoul(dataStr));
-			break;
-		case value_types::long_value:
-			ov.data = std::stol(dataStr);
-			break;
-		case value_types::ulong_value:
-			ov.data = std::stoul(dataStr);
-			break;
-		case value_types::llong_value:
-			ov.data = std::stoll(dataStr);
-			break;
-		case value_types::ullong_value:
-			ov.data = std::stoull(dataStr);
-			break;
-		case value_types::float_value:
-			ov.data = std::stof(dataStr);
-			break;
-		case value_types::double_value:
-			ov.data = std::stod(dataStr);
-			break;
-		case value_types::string_value:
-			ov.data = dataStr;
-			break;
-		case value_types::bytes_value:
-		{
-			// For bytes, dataStr should be the string representation
-			std::vector<uint8_t> bytes(dataStr.begin(), dataStr.end());
-			ov.data = bytes;
-			break;
-		}
-		case value_types::container_value:
-		{
-			// Deserialize nested container from its string representation
-			auto nested = std::make_shared<value_container>();
-			if (!dataStr.empty() && nested->deserialize(dataStr, false))
-			{
-				ov.data = nested;
-			}
-			else
-			{
-				ov.data = std::monostate{};
-			}
-			break;
-		}
-		default:
-			ov.data = std::monostate{};
-			break;
+			optimized_units_.clear();
+			invalidate_unit_index_unlocked();
+			data_string_ = "@data={{}}";
+			return false;
 		}
 
-		optimized_units_.push_back(std::move(ov));
-	}
-
-	return true;
+		// Update data_string_ after inner_view traversal (data may alias data_string_)
+		if (full_match.data() != data_string_.data() ||
+			full_match.size() != data_string_.size())
+		{
+			data_string_.assign(full_match);
+		}
+		return true;
 	}
 
 	void value_container::parsing(std::string_view source_name,
