@@ -924,7 +924,7 @@ if (!get_result) {
 - [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md) - File organization and dependencies
 - [PRODUCTION_QUALITY.md](PRODUCTION_QUALITY.md) - RAII compliance and sanitizer results
 - [API_REFERENCE.md](API_REFERENCE.md) - Complete API documentation
-- [USER_GUIDE.md](USER_GUIDE.md) - Usage patterns and best practices
+- [GETTING_STARTED.md](GETTING_STARTED.md) - Getting started and usage guide
 
 ---
 

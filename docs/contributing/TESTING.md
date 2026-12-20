@@ -484,7 +484,7 @@ Expected Bandwidth:
 
 **Performance results are automatically tracked and updated** by GitHub Actions:
 
-📊 **Live Performance Data**: [MEMORY_POOL_PERFORMANCE.md](MEMORY_POOL_PERFORMANCE.md)
+📊 **Live Performance Data**: [MEMORY_POOL_PERFORMANCE.md](../performance/MEMORY_POOL_PERFORMANCE.md)
 
 The CI/CD pipeline automatically:
 - Runs benchmarks on Ubuntu and macOS
@@ -754,10 +754,10 @@ TSAN_OPTIONS=second_deadlock_stack=1 ./bin/thread_safety_tests
 
 ### Related Documentation
 
-- [ARCHITECTURE.md](ARCHITECTURE.md) - System architecture
-- [PERFORMANCE.md](PERFORMANCE.md) - Performance optimization guide
-- [BASELINE.md](BASELINE.md) - Performance baselines
-- [integration_tests/README.md](../integration_tests/README.md) - Integration test details
+- [ARCHITECTURE.md](../ARCHITECTURE.md) - System architecture
+- [PERFORMANCE.md](../performance/PERFORMANCE.md) - Performance optimization guide
+- [BASELINE.md](../performance/BASELINE.md) - Performance baselines
+- [integration_tests/README.md](../../integration_tests/README.md) - Integration test details
 
 ### External Resources
 

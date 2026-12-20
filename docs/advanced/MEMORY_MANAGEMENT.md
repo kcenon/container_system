@@ -29,10 +29,10 @@ The memory management system consists of:
 3. **Helper functions** - `pool_allocate<T>()` / `pool_deallocate<T>()` for typed allocation
 
 **Headers**:
-- `internal/memory_pool.h` - `fixed_block_pool` implementation
-- `internal/pool_allocator.h` - `pool_allocator` and helpers
+- `<kcenon/container/internal/memory_pool.h>` - `fixed_block_pool` implementation
+- `<kcenon/container/internal/pool_allocator.h>` - `pool_allocator` and helpers
 
-**Namespace**: `container_module::internal`
+**Namespace**: `kcenon::container::internal`
 
 ---
 
@@ -204,34 +204,22 @@ auto stats = pool.get_statistics();
 
 ### Size-Class Routing
 
-`pool_allocator` manages two fixed-block pools organized by size class:
+`pool_allocator` manages thread-local routing to two fixed-block pools per shard across 16 process-lifetime `shard_pair` entries, prefixing each block with an aligned `alloc_header{owner}` for safe cross-thread deallocation:
 
-```
-                     pool_allocator
-                    (thread-local singleton)
-                           |
-             +-------------+-------------+
-             |                           |
-        Small Pool                  Medium Pool
-     (block_size=64)             (block_size=256)
-     (1024 blocks/chunk)         (1024 blocks/chunk)
-             |                           |
-    Allocations <= 64B          Allocations 65-256B
-             |                           |
-             +-------------+-------------+
-                           |
-                   Allocations > 256B
-                      go to heap
-                   (::operator new)
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../assets/diagrams/memory-pool-routing-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="../assets/diagrams/memory-pool-routing.svg">
+  <img src="../assets/diagrams/memory-pool-routing.svg" alt="Sharded Memory Pool and Size-Class Routing">
+</picture>
 
-Size class thresholds:
+Size class thresholds (`pool_size_class`):
 
 ```cpp
 struct pool_size_class {
     static constexpr std::size_t small_threshold = 64;    // <= 64 bytes
     static constexpr std::size_t medium_threshold = 256;  // <= 256 bytes
     static constexpr std::size_t blocks_per_chunk = 1024;
+    static constexpr std::size_t num_shards = 16;         // Process-lifetime shards
 };
 ```
 

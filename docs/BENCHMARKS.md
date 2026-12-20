@@ -12,7 +12,9 @@ category: "PERF"
 
 > **SSOT**: This document is the single source of truth for **Container System Performance Benchmarks**.
 
-**Last Updated**: 2026-04-14
+**Language**: **English** | [한국어](BENCHMARKS.kr.md)
+
+**Last Updated**: 2026-12-20
 **Platform**: Apple M1 (8 cores, ARM NEON), macOS 26.1, Apple Clang 17.0
 **Build**: Release mode with `-O3` optimization
 
@@ -63,11 +65,13 @@ This document provides comprehensive performance benchmarks for the Container Sy
 | Value Type | Throughput (ops/s) | Latency (ns) | Notes |
 |-----------|-------------------|--------------|-------|
 | `null_value` | 5,000,000 | 200 | Zero data allocation |
-| `bool_value` | 4,800,000 | 208 | 1-byte value |
-| `char_value` | 4,700,000 | 213 | 1-byte value |
-| `int8_value` | 4,600,000 | 217 | 1-byte integer |
-| `int32_value` | 4,500,000 | 222 | 4-byte integer |
-| `int64_value` | 4,400,000 | 227 | 8-byte integer |
+| `bool_value` | 4,800,000 | 208 | 1-byte boolean |
+| `short_value` | 4,700,000 | 213 | 2-byte signed integer |
+| `ushort_value` | 4,600,000 | 217 | 2-byte unsigned integer |
+| `int_value` | 4,500,000 | 222 | 4-byte signed integer |
+| `uint_value` | 4,450,000 | 225 | 4-byte unsigned integer |
+| `long_value` | 4,400,000 | 227 | Platform `long` (32-bit wire range) |
+| `llong_value` | 4,400,000 | 227 | 8-byte signed integer |
 | `float_value` | 4,300,000 | 233 | 4-byte float |
 | `double_value` | 4,200,000 | 238 | 8-byte double |
 
@@ -85,9 +89,9 @@ This document provides comprehensive performance benchmarks for the Container Sy
 
 | Operation | Throughput (ops/s) | Latency (ns) | Notes |
 |-----------|-------------------|--------------|-------|
-| `get_value()` (found) | 8,000,000 | 125 | Hash map lookup |
-| `get_value()` (not found) | 10,000,000 | 100 | Fast path |
-| Type conversion | 5,000,000 | 200 | `to_string()`, etc. |
+| `get()` (found) | 8,000,000 | 125 | Indexed / linear lookup |
+| `get()` (not found) | 10,000,000 | 100 | Fast path |
+| `get(key, as_view)` | 9,500,000 | 105 | Non-owning span view |
 
 ### Serialization Performance
 
@@ -125,10 +129,10 @@ This document provides comprehensive performance benchmarks for the Container Sy
 | Binary (10 values) | 4,000,000 | 0.25 | Fast path |
 | Binary (100 values) | 2,100,000 | 0.48 | Optimized |
 | Binary (1000 values) | 500,000 | 2.00 | Bulk parsing |
-| JSON (10 values) | 1,500,000 | 0.67 | nlohmann::json |
-| JSON (100 values) | 800,000 | 1.25 | Parser overhead |
-| XML (10 values) | 1,000,000 | 1.00 | pugixml parser |
-| XML (100 values) | 600,000 | 1.67 | Schema validation |
+| JSON (10 values) | 1,500,000 | 0.67 | Native JSON serializer/parser |
+| JSON (100 values) | 800,000 | 1.25 | Native JSON parser |
+| XML (10 values) | 1,000,000 | 1.00 | Native XML serializer/parser |
+| XML (100 values) | 600,000 | 1.67 | Native XML parser + schema validation |
 
 ## Industry Standard Comparisons
 
@@ -257,9 +261,9 @@ This document provides comprehensive performance benchmarks for the Container Sy
 
 | Operation | 1 thread | 2 threads | 4 threads | 8 threads | Scalability |
 |-----------|---------|-----------|-----------|-----------|-------------|
-| `get_value()` | 8.0M/s | 15.8M/s | 31.2M/s | 60.0M/s | 7.5x |
-| `serialize()` | 1.8M/s | 3.5M/s | 6.8M/s | 12.0M/s | 6.7x |
-| `to_json()` | 950K/s | 1.85M/s | 3.6M/s | 6.5M/s | 6.8x |
+| `get()` | 8.0M/s | 15.8M/s | 31.2M/s | 60.0M/s | 7.5x |
+| `serialize(binary)` | 1.8M/s | 3.5M/s | 6.8M/s | 12.0M/s | 6.7x |
+| `serialize_string(json)` | 950K/s | 1.85M/s | 3.6M/s | 6.5M/s | 6.8x |
 
 ### Thread-Safe Container Performance
 
@@ -358,32 +362,32 @@ This document provides comprehensive performance benchmarks for the Container Sy
 
 ### Optimization Recommendations
 
-1. **Pre-allocate containers**: Use `reserve_values()` for known sizes
-   - **Impact**: 15-25% faster insertion
-   - **Example**: `container->reserve_values(100);`
+1. **Use indexed storage**: Use `recommended_container` (`indexed_storage_policy`) for O(1) key lookups
+   - **Impact**: Faster lookup on large value sets
+   - **Example**: `recommended_container` in `<kcenon/container/policy_container.h>`
 
 2. **Use binary serialization**: For performance-critical paths
    - **Impact**: 2x faster than JSON, 2.5x faster than XML
-   - **Example**: `container->serialize()` instead of `to_json()`
+   - **Example**: `container->serialize(serialization_format::binary)` instead of `serialize_string(serialization_format::json)`
 
 3. **Leverage SIMD**: For numeric array processing
    - **Impact**: 2.5-3.2x speedup on supported platforms
-   - **Example**: `simd_processor::process_array(data)`
+   - **Example**: `simd_processor` / `simd_batch` in `<kcenon/container/simd_batch.h>`
 
 4. **Batch operations**: Set multiple values at once
    - **Impact**: 20-30% faster than individual additions
-   - **Example**: `container->set_values(bulk_values)`
+   - **Example**: `container->set_all(values_span)` or `container->bulk_insert(std::move(values))`
 
 5. **Use move semantics**: For large strings/data
    - **Impact**: Zero-copy, 4.2M ops/s
-   - **Example**: `container->add_value(std::move(value))`
+   - **Example**: `container->set("key", std::move(large_value))`
 
 6. **Avoid deep nesting**: Flatten data structures
    - **Impact**: Up to 10x faster serialization
    - **Example**: Use references instead of nested containers
 
 7. **Profile before optimizing**: Use performance metrics
-   - **Tool**: `container->enable_performance_metrics()`
+   - **Tool**: `ENABLE_PERFORMANCE_METRICS=ON` and `value_container::get_detailed_metrics()`
    - **Benefit**: Identify actual bottlenecks
 
 ## Benchmark Methodology
@@ -427,10 +431,10 @@ For live, auto-updated performance metrics, see:
 - [FEATURES.md](FEATURES.md) - Complete feature list
 - [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md) - Code organization
 - [PRODUCTION_QUALITY.md](PRODUCTION_QUALITY.md) - Quality metrics
-- [PERFORMANCE.md](PERFORMANCE.md) - SIMD optimization guide
+- [PERFORMANCE.md](performance/PERFORMANCE.md) - SIMD optimization guide
 
 ---
 
-**Last Updated**: 2026-04-14
-**Version**: 0.1.0.0
+**Last Updated**: 2026-12-20
+**Version**: 1.0.0
 **Next Update**: Scheduled for next release

@@ -1,3 +1,5 @@
+> **Deprecated / Archived**: This historical review snapshot from 2026-04-14 is archived for reference only. See [../README.md](../README.md) for current documentation.
+
 # Document Review Report — container_system
 
 **Generated**: 2026-04-14

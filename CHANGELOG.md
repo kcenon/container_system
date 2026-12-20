@@ -1,6 +1,6 @@
 # Changelog
 
-> **Note**: The [docs/CHANGELOG.md](docs/CHANGELOG.md) file carries the registry `doc_id: CNT-PROJ-002` (SSOT tag), but this root-level `CHANGELOG.md` remains the file normally consumed by downstream tooling (GitHub releases, vcpkg ports, crates). Entries should be mirrored between both files until the SSOT is consolidated. See also [docs/README.md](docs/README.md) for the registry.
+> **Note**: This root-level `CHANGELOG.md` is the canonical changelog for `container_system` (earlier drafts under `docs/CHANGELOG.md` and `docs/CHANGELOG.kr.md` have been archived under `docs/archive/`). See also [docs/README.md](docs/README.md) for the documentation registry.
 
 All notable changes to this project will be documented in this file.
 
@@ -17,9 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Add MessagePack, JSON, and XML libFuzzer harnesses and diagnostic soak CI workflow with blocking scheduled mode ([#586](https://github.com/kcenon/container_system/pull/586), [#588](https://github.com/kcenon/container_system/pull/588)).
 - Adopt shared interleaved A/B performance regression CI workflow ([#581](https://github.com/kcenon/container_system/pull/581)).
+- Add declarative light/dark SVG architecture, data-flow, wire-format, lock-free RCU/EBR, memory-pool, gRPC, and ecosystem topology diagrams under `docs/assets/diagrams/` ([#605](https://github.com/kcenon/container_system/issues/605)).
 
 ### Changed
 
+- Modernize documentation to match code truth across `README`, `API_REFERENCE`, `ARCHITECTURE`, `BENCHMARKS`, `BASELINE`, `SOUP`, and `cmake/documentation.cmake`; archive obsolete docs under `docs/archive/`, fix broken links, and synchronize the `docs/README.md` SSOT registry ([#605](https://github.com/kcenon/container_system/issues/605)).
 - Synchronize ecosystem integration documentation and 14-repository dependency graph ([#589](https://github.com/kcenon/container_system/pull/589)).
 - Fix contradicted thread-safety, include path, badge, and example statements in README ([#556](https://github.com/kcenon/container_system/issues/556), [#587](https://github.com/kcenon/container_system/pull/587)).
 - **BREAKING (error-code values)**: Renumber all `error_codes::` and `validation_codes::` constants from their old positive bands (1xx/2xx/3xx/4xx/5xx) to **negative** values inside common_system's reserved `container_system` range `[-499, -400]`. The shared `kcenon::common` error registry classifies any non-negative code as `Success`/`Invalid`, so the previous positive codes were mis-classified once stored in `common::error_info.code`; the new values classify correctly as `ContainerSystem`. Sub-bands: value `-400..-409`, validation `-410..-419`, serialization `-420..-429`, resource `-430..-439`, thread-safety `-440..-449`, schema-level validation `-450..-459`. Obvious codes are aligned with `kcenon::common::error::codes::container_system::` (`type_mismatch == value_type_mismatch == -400`, `invalid_value == invalid_value_type == -401`, `serialization_failed == -420`, `deserialization_failed == -421`, `invalid_format == -422`). `get_category()` was updated to the negative sub-bands (same returned category strings). The numeric value of every container error code changes — any consumer comparing against literal codes, persisting them, or transmitting them across the wire MUST update. Constant names are unchanged; code that uses the named constants needs no change. Ships as **v1.1.0**, coordinated with the ecosystem (version not bumped in this change — owner's release decision). ([#551](https://github.com/kcenon/container_system/issues/551))

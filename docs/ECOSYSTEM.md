@@ -1,3 +1,13 @@
+---
+doc_id: "CNT-ARCH-008"
+doc_title: "Ecosystem Integration Map"
+doc_version: "1.0.0"
+doc_date: "2026-12-20"
+doc_status: "Released"
+project: "container_system"
+category: "ARCH"
+---
+
 # Ecosystem Integration
 
 ## Position in kcenon Ecosystem
@@ -5,6 +15,12 @@
 - **Tier:** 1 (Core Data & Serialization)
 - **Lifecycle Status:** `active`
 - **Role:** High-performance C++20 type-safe containers and SIMD-accelerated multi-format serialization (Binary, JSON, XML, MessagePack).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./assets/diagrams/ecosystem-self-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="./assets/diagrams/ecosystem-self.svg">
+  <img src="./assets/diagrams/ecosystem-self.svg" alt="kcenon 14-repository ecosystem topology highlighting container_system">
+</picture>
 
 ## Dependencies
 

@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 318" width="940" height="318" role="img" aria-label="container_system Custom Binary Wire Format">
+  <title>container_system Custom Binary Wire Format</title>
+  <defs>
+    <filter id="shadow" x="-4%" y="-4%" width="108%" height="114%">
+      <feDropShadow dx="0" dy="1.5" stdDeviation="2" flood-color="#0f172a" flood-opacity="0.07"/>
+    </filter>
+    <marker id="arrow-indigo" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4f46e5"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#2563eb"/>
+    </marker>
+    <marker id="arrow-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#0d9488"/>
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d97706"/>
+    </marker>
+    <marker id="arrow-emerald" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#059669"/>
+    </marker>
+    <marker id="arrow-purple" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#9333ea"/>
+    </marker>
+    <marker id="arrow-rose" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#e11d48"/>
+    </marker>
+    <marker id="arrow-slate" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#475569"/>
+    </marker>
+  </defs>
+  <rect width="940" height="318" rx="12" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="24" y="34" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#0f172a">container_system Custom Binary Wire Format</text>
+  <text x="24" y="54" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12" fill="#64748b">Produced by binary_serializer and value_container::append_datas_unlocked()</text>
+  <g class="dg-pill">
+    <rect x="824.1" y="20" width="91.9" height="20" rx="10" fill="#ffffff" stroke="#6366f1" stroke-width="1"/>
+    <text x="870.0" y="33.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="10" font-weight="600" fill="#3730a3" text-anchor="middle">Wire Protocol</text>
+  </g>
+  <line x1="24" y1="66" x2="916" y2="66" stroke="#e2e8f0" stroke-width="1"/>
+  <g class="dg-card">
+    <rect x="24" y="84" width="162.7" height="62" rx="10" fill="#eef2ff" stroke="#6366f1" stroke-width="1.5" filter="url(#shadow)"/>
+    <text x="38" y="105" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#3730a3">Header Prefix</text>
+    <text x="105.4" y="122" font-family="'JetBrains Mono', 'SF Mono', Consolas, Menlo, monospace" font-size="10.5" fill="#1e293b" text-anchor="middle">@header={{</text>
+  </g>
+  <g class="dg-card">
+    <rect x="190.7" y="84" width="204.4" height="62" rx="10" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.5" filter="url(#shadow)"/>
+    <text x="204.7" y="105" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#1e40af">Target IDs</text>
+    <text x="292.9" y="122" font-family="'JetBrains Mono', 'SF Mono', Consolas, Menlo, monospace" font-size="10.5" fill="#1e293b" text-anchor="middle">[1,tgt];[2,sub];</text>
+  </g>
+  <g class="dg-card">
+    <rect x="399.1" y="84" width="204.4" height="62" rx="10" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.5" filter="url(#shadow)"/>
+    <text x="413.1" y="105" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#1e40af">Source IDs</text>
+    <text x="501.3" y="122" font-family="'JetBrains Mono', 'SF Mono', Consolas, Menlo, monospace" font-size="10.5" fill="#1e293b" text-anchor="middle">[3,src];[4,sub];</text>
+  </g>
+  <g class="dg-card">
+    <rect x="607.6" y="84" width="204.4" height="62" rx="10" fill="#f0fdfa" stroke="#14b8a6" stroke-width="1.5" filter="url(#shadow)"/>
+    <text x="621.6" y="105" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#115e59">Msg Type &amp; Ver</text>
+    <text x="709.8" y="122" font-family="'JetBrains Mono', 'SF Mono', Consolas, Menlo, monospace" font-size="10.5" fill="#1e293b" text-anchor="middle">[5,type];[6,ver];</text>
+  </g>
+  <g class="dg-card">
+    <rect x="816.0" y="84" width="96.0" height="62" rx="10" fill="#eef2ff" stroke="#6366f1" stroke-width="1.5" filter="url(#shadow)"/>
+    <text x="830.0" y="105" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#3730a3">Header Close</text>
+    <text x="864.0" y="122" font-family="'JetBrains Mono', 'SF Mono', Consolas, Menlo, monospace" font-size="10.5" fill="#1e293b" text-anchor="middle">}};</text>
+  </g>
+  <g class="dg-card">
+    <rect x="24" y="164" width="143.3" height="62" rx="10" fill="#ecfdf5" stroke="#10b981" stroke-width="1.5" filter="url(#shadow)"/>
+    <text x="38" y="185" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#065f46">Data Prefix</text>
+    <text x="95.7" y="202" font-family="'JetBrains Mono', 'SF Mono', Consolas, Menlo, monospace" font-size="10.5" fill="#1e293b" text-anchor="middle">@data={{</text>
+  </g>
+  <g class="dg-card">
+    <rect x="171.3" y="164" width="176.0" height="62" rx="10" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.5" filter="url(#shadow)"/>
+    <text x="185.3" y="185" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#92400e">Key Name</text>
+    <text x="259.3" y="202" font-family="'JetBrains Mono', 'SF Mono', Consolas, Menlo, monospace" font-size="10.5" fill="#1e293b" text-anchor="middle">[&lt;name&gt;,</text>
+  </g>
+  <g class="dg-card">
+    <rect x="351.3" y="164" width="176.0" height="62" rx="10" fill="#faf5ff" stroke="#a855f7" stroke-width="1.5" filter="url(#shadow)"/>
+    <text x="365.3" y="185" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#6b21a8">Type Code (0..15)</text>
+    <text x="439.4" y="202" font-family="'JetBrains Mono', 'SF Mono', Consolas, Menlo, monospace" font-size="10.5" fill="#1e293b" text-anchor="middle">&lt;type_id&gt;,</text>
+  </g>
+  <g class="dg-card">
+    <rect x="531.4" y="164" width="282.4" height="62" rx="10" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.5" filter="url(#shadow)"/>
+    <text x="545.4" y="185" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#1e40af">Encoded Value</text>
+    <text x="672.6" y="202" font-family="'JetBrains Mono', 'SF Mono', Consolas, Menlo, monospace" font-size="10.5" fill="#1e293b" text-anchor="middle">&lt;value_text&gt;]; ...</text>
+  </g>
+  <g class="dg-card">
+    <rect x="817.8" y="164" width="94.2" height="62" rx="10" fill="#ecfdf5" stroke="#10b981" stroke-width="1.5" filter="url(#shadow)"/>
+    <text x="831.8" y="185" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#065f46">Data Close</text>
+    <text x="864.9" y="202" font-family="'JetBrains Mono', 'SF Mono', Consolas, Menlo, monospace" font-size="10.5" fill="#1e293b" text-anchor="middle">}};</text>
+  </g>
+  <g class="dg-note">
+    <rect x="24" y="244" width="892" height="66" rx="8" fill="#f8fafc" stroke="#64748b" stroke-width="1" stroke-dasharray="4,3"/>
+    <text x="38" y="262" font-family="'JetBrains Mono', 'SF Mono', Consolas, Menlo, monospace" font-size="10.5" fill="#475569">Default message_type == &#x27;data_container&#x27; omits fields [1]..[4] and emits only [5] and [6].</text>
+    <text x="38" y="278" font-family="'JetBrains Mono', 'SF Mono', Consolas, Menlo, monospace" font-size="10.5" fill="#475569">type_id codes &#x27;0&#x27;..&#x27;15&#x27; map compile-time via value_types.h type_map (null..array_value).</text>
+    <text x="38" y="294" font-family="'JetBrains Mono', 'SF Mono', Consolas, Menlo, monospace" font-size="10.5" fill="#475569">long_value (&#x27;6&#x27;) and ulong_value (&#x27;7&#x27;) enforce 32-bit range; use llong (&#x27;8&#x27;) / ullong (&#x27;9&#x27;) for 64-bit.</text>
+  </g>
+</svg>

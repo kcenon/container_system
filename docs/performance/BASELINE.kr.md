@@ -14,8 +14,8 @@ category: "PERF"
 
 **언어 (Language)**: [English](BASELINE.md) | **한국어**
 
-**Version**: 0.1.0.0
-**Date**: 2025-10-09
+**Version**: 1.0.0
+**Date**: 2026-12-20
 **Phase**: Phase 0 - Foundation
 **Status**: Baseline Established
 **RAII Score**: 20/20 (Perfect - A+)
@@ -35,14 +35,14 @@ category: "PERF"
 - **Compiler**: Apple Clang 17.0.0.17000319
 - **Build Type**: Release (-O3)
 - **C++ Standard**: C++20
-- **SIMD**: ARM NEON enabled
+- **SIMD**: ARM NEON 자동 감지 (`HAS_ARM_NEON`)
 
 ### 빌드 구성
 ```cmake
 CMAKE_BUILD_TYPE=Release
 CMAKE_CXX_FLAGS="-O3 -DNDEBUG -std=c++20 -march=native"
-ARM_NEON_SIMD=ON
 ```
+> SIMD 명령어(ARM NEON / x86 AVX2 / SSE4.2)는 별도 CMake 옵션 없이 `cmake/compile_options.cmake`의 `apply_container_simd_definitions()`에서 자동 감지됩니다.
 
 ---
 
@@ -180,7 +180,7 @@ ARM_NEON_SIMD=ON
 1. **Small Containers**: 10 values, 실제 사용
 2. **Medium Containers**: 100 values, 일반 앱
 3. **Large Containers**: 1000+ values, 스트레스 테스트
-4. **Mixed Types**: 15가지 value 타입 모두
+4. **Mixed Types**: 16가지 value 타입 모두
 
 ---
 
@@ -236,3 +236,23 @@ ARM_NEON_SIMD=ON
 **Baseline Established**: 2025-10-09
 **Next Review**: Phase 3 완료 후
 **Maintainer**: kcenon
+
+---
+
+## 최신 CI 결과
+
+### CI 벤치마크 스냅샷 (Debug 러너 베이스라인)
+
+**최종 업데이트**: 2026-10-04 12:41:35 UTC
+**원본 데이터**: [baseline_20261004_124903.json](../../benchmarks/baselines/baseline_20261004_124903.json)
+**호스트**: `runnervm8df0l` (4 CPUs @ 3244 MHz, `library_build_type`: `debug`, 5회 반복, 101개 중앙값 집계)
+
+| 벤치마크 (중앙값) | 실제 시간 | CPU 시간 |
+|-------------------|-----------|----------|
+| `BM_Container_Create_median` | 33.4 ns | 33.4 ns |
+| `BM_Container_AddValue_median` | 47.4 ns | 47.4 ns |
+| `BM_Container_GetValue_median` | 27.1 ns | 27.1 ns |
+| `BM_Serialize_Small_median` | 890.5 ns | 890.4 ns |
+| `BM_Deserialize_median` | 228.0 us | 228.0 us |
+| `BM_Value_CreateNumeric_median` | 10.6 ns | 10.6 ns |
+| `BM_Value_CreateString_median` | 17.4 ns | 17.4 ns |

@@ -2,7 +2,7 @@
 doc_id: "CNT-ARCH-001"
 doc_title: "아키텍처 문서 - Container System"
 doc_version: "1.0.0"
-doc_date: "2026-04-04"
+doc_date: "2026-12-20"
 doc_status: "Released"
 project: "container_system"
 category: "ARCH"
@@ -12,18 +12,22 @@ category: "ARCH"
 
 > **SSOT**: This document is the single source of truth for **아키텍처 문서 - Container System**.
 
-> **버전:** 0.1.0.0
-> **최종 업데이트:** 2025-10-22
+> **버전:** 1.0.0
+> **최종 업데이트:** 2026-12-20
 > **언어:** [English](ARCHITECTURE.md) | **한국어**
+
+> **참고 문서**: 교차 프로젝트 통합 맵은 [ECOSYSTEM.md](ECOSYSTEM.md), 코드 구성은 [PROJECT_STRUCTURE.kr.md](PROJECT_STRUCTURE.kr.md)를 참조하세요.
 
 ---
 
 ## 목차
 
+- [개요](#개요)
 - [설계 철학](#설계-철학)
 - [최소 의존성 아키텍처](#최소-의존성-아키텍처)
 - [핵심 원칙](#핵심-원칙)
 - [시스템 아키텍처](#시스템-아키텍처)
+- [컴포넌트 아키텍처](#컴포넌트-아키텍처)
 - [통합 아키텍처](#통합-아키텍처)
 - [메모리 관리](#메모리-관리)
 - [성능 최적화](#성능-최적화)
@@ -31,6 +35,21 @@ category: "ARCH"
 - [디자인 패턴](#디자인-패턴)
 - [스레드 안전성 아키텍처](#스레드-안전성-아키텍처)
 - [오류 처리 전략](#오류-처리-전략)
+- [Long/ULong 타입 정책 및 크로스 언어 호환성](#longulong-타입-정책-및-크로스-언어-호환성)
+- [에코시스템 의존성](#에코시스템-의존성)
+
+---
+
+## 개요
+
+> **교차 참조**:
+> [API 레퍼런스](./API_REFERENCE.kr.md) — 컨테이너, 직렬화기 및 빌더 API
+> [벤치마크](./BENCHMARKS.kr.md) — 직렬화 성능 및 SIMD 벤치마크
+> [비동기 가이드](./ASYNC_GUIDE.md) — C++20 코루틴 비동기 컨테이너 사용법
+
+> **에코시스템 참조**:
+> [common_system API](https://github.com/kcenon/common_system/blob/main/docs/API_REFERENCE.kr.md) — 전역적으로 사용되는 `Result<T>` 오류 처리
+> [common_system 아키텍처](https://github.com/kcenon/common_system/blob/main/docs/ARCHITECTURE.kr.md) — 공유 인터페이스를 제공하는 기반 계층
 
 ---
 
@@ -40,112 +59,79 @@ Container System은 세 가지 기본 원칙을 중심으로 설계되었습니�
 
 ### 1. 성능 저하 없는 타입 안전성
 
-시스템은 C++20 concepts와 `std::variant`를 통해 컴파일 타임 타입 안전성을 제공하며, 타입 검사에 대한 런타임 오버헤드가 전혀 없으면서 일반적인 프로그래밍 오류를 방지합니다.
+C++20 concepts와 `std::variant`를 통해 컴파일 타임 타입 안전성을 제공하며, 런타임 타입 검사 오버헤드 없이 일반적인 프로그래밍 오류를 방지합니다.
 
 **주요 설계 결정:**
 - 다형성 값 저장을 위한 `std::variant` 사용 (컴파일 타임 타입 안전성)
-- 타입 안전한 값 팩토리를 위한 템플릿 메타프로그래밍
-- 컴파일 타임 타입 매핑을 위한 Constexpr 함수
-- 인라인 함수와 이동 의미론을 통한 제로 비용 추상화
+- 타입 안전 값 생성을 위한 템플릿 메타프로그래밍
+- 컴파일 타임 타입 매핑을 위한 `constexpr` 함수
+- 인라인 함수와 이동 시맨틱을 통한 제로 비용 추상화
 
 ### 2. 기본적으로 성능 중심
 
-모든 컴포넌트는 사용자의 수동 최적화 없이 고처리량 시나리오에 최적화되어 있습니다.
+모든 컴포넌트는 별도의 수동 튜닝 없이 고처리량 시나리오에 최적화되어 있습니다.
 
 **성능 특성:**
 - 컨테이너 생성: 5M 컨테이너/초 (빈 컨테이너)
 - 바이너리 직렬화: 2M 컨테이너/초 (평균 1KB 크기)
 - SIMD 가속 연산: 25M 숫자 연산/초
-- 메모리 효율성: ~128 바이트 기본 크기 + variant 저장소
+- 메모리 효율성: `std::variant` 기반 저장소 (~128바이트 기준)
 
 ### 3. 통합 우선 설계
 
-아키텍처는 독립적인 사용성을 유지하면서 다른 생태계 컴포넌트와의 원활한 통합을 우선시합니다.
+독립 실행형 사용성을 유지하면서 에코시스템의 다른 모듈과 원활하게 통합되도록 설계되었습니다.
 
 **통합 이점:**
-- 메시징, 네트워크, 데이터베이스 시스템 전반에 걸친 통합 데이터 모델
-- 각 전송 계층에 최적화된 네이티브 직렬화 형식
-- 레거시 messaging_system 컨테이너와의 하위 호환성
-- 사용자 정의 통합을 위한 확장 가능한 값 타입 시스템
+- 메시징, 네트워크, 데이터베이스 시스템 전반의 통합 데이터 모델
+- 각 전송 계층에 최적화된 네이티브 직렬화 코덱(Binary, JSON, XML, MessagePack)
+- 확장 가능한 16개 값 타입 시스템
 
 ---
 
 ## 최소 의존성 아키텍처
 
-container_system은 생태계에서 **이상적인 의존성 패턴**을 대표하며, 모듈이 최대한의 격리와 유지보수성을 위해 어떻게 설계되어야 하는지를 보여줍니다.
+`container_system`은 에코시스템에서 **최소 의존성 패턴**을 따르며 최대한의 빌드 격리와 유지보수성을 유지합니다.
 
 ### 의존성 철학
 
-#### 최소 의존성이 중요한 이유
-
-1. **빌드 격리**: 의존성이 적은 모듈은 독립적으로 빌드하고 테스트하기 쉽습니다
-2. **복잡성 감소**: 의존성이 적으면 잠재적 충돌이 줄고 디버깅이 쉬워집니다
-3. **빠른 컴파일**: 최소 의존성은 컴파일 시간을 크게 줄입니다
-4. **쉬운 유지보수**: 결합도가 낮으면 한 모듈의 변경이 다른 모듈에 영향을 주지 않습니다
-5. **명확한 아키텍처**: 단순한 의존성 그래프는 이해하고 유지하기 쉽습니다
-
-#### container_system이 격리를 달성하는 방법
-
-container_system은 생태계에서 가장 깔끔한 의존성 구조를 가지고 있습니다:
-
-```
-container_system
-       │
-       ▼
-common_system (유일한 필수 의존성)
-```
+1. **빌드 격리**: 최소 의존성으로 독립적인 빌드 및 테스트 가능
+2. **복잡성 감소**: 잠재적 충돌 감소 및 디버깅 단순화
+3. **빠른 컴파일**: 헤더 및 타깃 결합도 최소화
+4. **단방향 계층**: 순환 의존성 없이 하위 Tier 모듈에만 의존
 
 | 측면 | 상태 | 비고 |
-|--------|--------|-------|
-| 필수 의존성 | 1 (common_system) | 최소 |
-| 선택적 의존성 | 0 | 조건부 컴파일 불필요 |
-| 순환 의존성 위험 | 없음 | 아래 방향으로만 의존 |
-| 격리 빌드 | ✅ | common_system만으로 빌드 가능 |
-
-### 핵심 설계 결정
-
-1. **common_system의 인터페이스 사용**: 다른 모듈의 구체적인 구현에 의존하는 대신, common_system에 정의된 추상 인터페이스 사용
-2. **외부 vs 생태계 의존성**: 외부 라이브러리(gRPC, Protobuf)는 생태계 의존성이 아님 - 선택적 외부 도구
-3. **하향 전용 의존성**: container_system은 하위 계층 모듈(common_system은 Tier 0)에만 의존
+|------|------|------|
+| 필수 에코시스템 의존성 | 1 (`common_system`) | `KCENON_WITH_COMMON_SYSTEM=ON` 필수 |
+| 선택적 에코시스템 의존성 | 0 | 조건부 에코시스템 컴파일 불필요 |
+| 순환 의존성 위험 | 없음 | 하향 전용 의존성 |
+| 격리 빌드 | 가능 | `common_system`만으로 빌드 가능 |
 
 ### 통합 패턴
 
-#### 다른 모듈이 container_system과 통합하는 방법
+상위 계층 모듈이 `container_system`에 의존하며 그 반대는 성립하지 않습니다:
 
-생태계의 다른 모듈은 container_system**에** 통합되며, 그 반대는 아닙니다:
+```cpp
+// messaging_system이 container_system에 의존 (역방향 없음)
+#include <kcenon/container/container.h>
 
+namespace messaging_system {
+    void send_message(std::shared_ptr<kcenon::container::value_container> container) {
+        auto serialized = container->serialize(
+            kcenon::container::value_container::serialization_format::binary);
+        // ... 네트워크 전송
+    }
+}
 ```
-┌────────────────────┐
-│  messaging_system  │ ──의존──▶ container_system
-└────────────────────┘
-┌────────────────────┐
-│  network_system    │ ──의존──▶ container_system
-└────────────────────┘
-┌────────────────────┐
-│  database_system   │ ──의존──▶ container_system
-└────────────────────┘
-```
-
-이 패턴은 다음을 보장합니다:
-- container_system은 가볍고 집중된 상태 유지
-- 상위 레벨 모듈이 container_system에 의존성을 추가하지 않고 컨테이너 직렬화 사용 가능
-- 단방향 의존성을 가진 명확한 계층화 아키텍처
 
 ### 외부 의존성
 
-container_system은 선택적 외부(비생태계) 의존성을 가지고 있습니다:
-
-| 의존성 | 유형 | 필수 | 목적 |
-|------------|------|----------|---------|
-| gRPC | 외부 | 선택적 | RPC 통신 |
-| Protobuf | 외부 | 선택적 | 프로토콜 버퍼 직렬화 |
-| Google Test | 외부 | 선택적 | 단위 테스트 |
-| Google Benchmark | 외부 | 선택적 | 성능 벤치마킹 |
-
-이들은 생태계 의존성이 아닌 **외부** 의존성입니다:
-- 조건부 컴파일 (비활성화 가능)
-- 핵심 기능에 영향 없음
-- 특정 기능에만 필요
+| 의존성 | 유형 | 필수 여부 | 용도 |
+|--------|------|-----------|------|
+| gRPC (1.60.0) | 외부 | 선택적 (격리된 `grpc/` 서브프로젝트) | RPC 전송 및 서비스 바인딩 |
+| Protobuf (4.25.1) | 외부 | 선택적 (격리된 `grpc/` 서브프로젝트) | Protocol Buffer 직렬화 |
+| Google Test (1.17.0) | 개발/테스트 | 테스트 전용 | 유닛 테스트 프레임워크 |
+| Google Benchmark (1.9.5) | 개발/테스트 | 벤치마크 전용 | 성능 벤치마킹 |
+| nlohmann_json (3.12.0) | 개발/테스트 | 테스트 FetchContent 폴백 | 테스트 빌드의 JSON 역직렬화 검증 |
 
 ### 빌드 구성
 
@@ -154,59 +140,29 @@ container_system은 선택적 외부(비생태계) 의존성을 가지고 있습
 ```bash
 # common_system만 필요
 cmake -S . -B build \
-    -DENABLE_GRPC=OFF \
-    -DBUILD_TESTING=OFF \
-    -DBUILD_BENCHMARKS=OFF
+    -DBUILD_TESTS=OFF \
+    -DCONTAINER_BUILD_BENCHMARKS=OFF
 
 cmake --build build
 ```
 
-#### gRPC 지원 포함
+#### 격리된 gRPC 통합 서브프로젝트
+
+```bash
+# gRPC와 Protobuf는 루트 CMakeLists.txt와 분리된 grpc/ 서브프로젝트에서 빌드
+cmake -S grpc -B build-grpc
+cmake --build build-grpc
+```
+
+#### 전체 테스트 빌드
 
 ```bash
 cmake -S . -B build \
-    -DENABLE_GRPC=ON
+    -DBUILD_TESTS=ON \
+    -DCONTAINER_BUILD_BENCHMARKS=ON
 
 cmake --build build
 ```
-
-### 최소 의존성 체크리스트
-
-새 모듈을 설계하거나 기존 모듈을 검토할 때 최소 의존성 아키텍처를 달성하기 위해 이 체크리스트를 사용하세요:
-
-```markdown
-## 최소 의존성 체크리스트
-
-- [ ] 하위 계층 모듈에만 의존 (Tier 1의 경우 common_system)
-- [ ] 직접 모듈 의존성 대신 common_system의 인터페이스 사용
-- [ ] 외부 의존성(gRPC, OpenSSL)은 생태계 의존성이 아님
-- [ ] 모든 선택적 생태계 통합은 조건부 컴파일 사용
-- [ ] 필수 의존성만으로 모듈 빌드 및 테스트 가능
-- [ ] 순환 의존성 위험 없음 (아래 방향으로만 의존)
-- [ ] 핵심 기능과 선택적 기능의 명확한 분리
-- [ ] CMakeLists.txt와 README에 의존성 문서화
-```
-
-### 의존성 계층 시스템
-
-생태계는 의존성에 대해 계층 시스템을 따릅니다:
-
-```
-Tier 0: common_system (기반)
-    ↓
-Tier 1: container_system (데이터 레이어)
-    ↓
-Tier 2: messaging_system, network_system (통신 레이어)
-    ↓
-Tier 3: database_system (저장 레이어)
-    ↓
-Tier 4: 애플리케이션 모듈
-```
-
-**규칙:**
-- 모듈은 하위 계층의 모듈에만 의존할 수 있음
-- 순환 의존성 금지
-- 외부 의존성은 계층 배치에 영향 없음
 
 ---
 
@@ -214,46 +170,22 @@ Tier 4: 애플리케이션 모듈
 
 ### 모듈성
 
-시스템은 명확한 책임을 가진 느슨하게 결합된 모듈로 구성되어 있습니다:
-
-```
-Core Layer (container, value, value_types)
-    ↓
-Value Layer (primitive, numeric, container, bytes)
-    ↓
-Advanced Layer (variant, thread_safe, SIMD)
-    ↓
-Serialization Layer (binary, JSON, XML)
-    ↓
-Integration Layer (messaging, network, database)
-```
+- **Core Layer**: `value_container`, `value_store`, `policy_container`, `value_types` (16개 타입), `error_codes`
+- **Concurrency/SIMD/Memory Layer**: `thread_safe_container`, `rcu_value<T>`, `epoch_manager`, `simd_batch`, `pool_allocator`, `async_container`
+- **Serialization/Schema Layer**: `serializer_factory` (`binary`, `json`, `xml`, `msgpack`), `container_schema`, `fast_parser`
+- **Integration Layer**: `messaging_container_builder`, `message_container` / `message_buffer`
 
 ### 확장성
 
-새로운 값 타입과 직렬화 형식을 기존 코드 수정 없이 추가할 수 있습니다:
-
-- enum과 constexpr 매핑을 통해 정의된 값 타입
-- 공통 인터페이스를 구현하는 직렬화 형식
-- 타입 안전한 값 생성을 위한 팩토리 패턴
-- 타입 안전한 값 처리를 위한 방문자 패턴
-
-### 성능
-
-최적화는 여러 수준에서 적용됩니다:
-
-1. **컴파일 타임**: 템플릿 메타프로그래밍, constexpr 함수
-2. **메모리**: Variant 저장소, 작은 버퍼 최적화, 메모리 풀링
-3. **CPU**: SIMD 명령어 (NEON, AVX2), 캐시 친화적 레이아웃
-4. **I/O**: 제로 카피 직렬화, 효율적인 바이너리 형식
+- `value_types` 열거형 및 `constexpr` 매핑을 통한 컴파일 타임 타입 등록
+- `serializer_strategy` 인터페이스를 구현하는 플러그형 직렬화 전략
+- `variant_value_factory` 및 방문자 패턴을 통한 타입 안전 디스패치
 
 ### 안전성
 
-메모리 안전성과 스레드 안전성은 현대적인 C++ 관용구를 통해 강제됩니다:
-
-- 자동 리소스 관리를 위한 RAII (20/20 완벽한 점수)
-- 전체적으로 스마트 포인터 (`std::shared_ptr`, `std::unique_ptr`) 사용
-- `std::shared_mutex`를 통한 스레드 안전 연산
-- 강력한 보장을 가진 예외 안전성
+- RAII 기반 자동 리소스 관리 (AddressSanitizer 누수 0건)
+- `std::shared_mutex` + RCU(`rcu_value<T>`, `epoch_manager`) 기반 동시성 제어
+- `common::Result<T>` / `VoidResult`를 통한 강력한 예외 안전성 및 경계 오류 전파
 
 ---
 
@@ -261,258 +193,213 @@ Integration Layer (messaging, network, database)
 
 ### 계층화된 아키텍처
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│                    Application Layer                        │
-│  (Messaging Systems, Network Applications, Database Stores) │
-└──────────────────────┬──────────────────────────────────────┘
-                       │
-┌──────────────────────▼──────────────────────────────────────┐
-│                  Integration Layer                          │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐      │
-│  │  Messaging   │  │   Network    │  │  Database    │      │
-│  │ Integration  │  │ Integration  │  │ Integration  │      │
-│  └──────────────┘  └──────────────┘  └──────────────┘      │
-└──────────────────────┬──────────────────────────────────────┘
-                       │
-┌──────────────────────▼──────────────────────────────────────┐
-│               Serialization Layer                           │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐      │
-│  │    Binary    │  │     JSON     │  │     XML      │      │
-│  │  Serializer  │  │  Serializer  │  │  Serializer  │      │
-│  └──────────────┘  └──────────────┘  └──────────────┘      │
-└──────────────────────┬──────────────────────────────────────┘
-                       │
-┌──────────────────────▼──────────────────────────────────────┐
-│                  Advanced Layer                             │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐      │
-│  │   Variant    │  │ Thread-Safe  │  │     SIMD     │      │
-│  │    Value     │  │  Container   │  │  Processor   │      │
-│  └──────────────┘  └──────────────┘  └──────────────┘      │
-└──────────────────────┬──────────────────────────────────────┘
-                       │
-┌──────────────────────▼──────────────────────────────────────┐
-│                    Value Layer                              │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐      │
-│  │   Numeric    │  │    String    │  │  Container   │      │
-│  │    Values    │  │    Values    │  │    Values    │      │
-│  └──────────────┘  └──────────────┘  └──────────────┘      │
-│  ┌──────────────┐  ┌──────────────┐                        │
-│  │     Bool     │  │    Bytes     │                        │
-│  │    Values    │  │    Values    │                        │
-│  └──────────────┘  └──────────────┘                        │
-└──────────────────────┬──────────────────────────────────────┘
-                       │
-┌──────────────────────▼──────────────────────────────────────┐
-│                     Core Layer                              │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐      │
-│  │  Container   │  │     Value    │  │ Value Types  │      │
-│  │    Class     │  │   Interface  │  │   (Enum)     │      │
-│  └──────────────┘  └──────────────┘  └──────────────┘      │
-└─────────────────────────────────────────────────────────────┘
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./assets/diagrams/layered-architecture-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="./assets/diagrams/layered-architecture.svg">
+  <img src="./assets/diagrams/layered-architecture.svg" alt="common_system Tier 0부터 상위 소비자까지의 container_system 계층 아키텍처">
+</picture>
+
+### 데이터 흐름 아키텍처
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./assets/diagrams/data-flow-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="./assets/diagrams/data-flow.svg">
+  <img src="./assets/diagrams/data-flow.svg" alt="컨테이너 생성, 직렬화, 역직렬화 및 Result 디스패치 데이터 흐름">
+</picture>
+
+---
+
+## 컴포넌트 아키텍처
+
+### 1. 컨테이너 코어 (`include/kcenon/container/container.h`)
+
+**책임:**
+- 헤더 메타데이터 관리 (`source_id`, `source_sub_id`, `target_id`, `target_sub_id`, `message_type`, `version`)
+- `optimized_value` 저장/조회 및 비소유 스팬 뷰(`get(key, as_view)`)
+- 통합 직렬화 진입점 (`serialize()`, `serialize_string()`, `deserialize()`, `detect_format()`)
+- 스키마 검증 (`deserialize_result(data, schema)`) 및 메트릭 수집
+
+### 2. 값 시스템 (`value_types.h`, `internal/value.h`)
+
+**16개 지원 타입 (인덱스 0–15):**
+
+| 인덱스 | 타입 | C++ 타입 | 크기 | 코드 |
+|--------|------|----------|------|------|
+| 0 | `null_value` | `std::monostate` | 0바이트 | `"0"` |
+| 1 | `bool_value` | `bool` | 1바이트 | `"1"` |
+| 2 | `short_value` | `short` (`int16_t`) | 2바이트 | `"2"` |
+| 3 | `ushort_value` | `unsigned short` (`uint16_t`) | 2바이트 | `"3"` |
+| 4 | `int_value` | `int` (`int32_t`) | 4바이트 | `"4"` |
+| 5 | `uint_value` | `unsigned int` (`uint32_t`) | 4바이트 | `"5"` |
+| 6 | `long_value` | `long` (32비트 직렬화 정책) | 4/8바이트 | `"6"` |
+| 7 | `ulong_value` | `unsigned long` (32비트 직렬화 정책) | 4/8바이트 | `"7"` |
+| 8 | `llong_value` | `long long` | 8바이트 | `"8"` |
+| 9 | `ullong_value` | `unsigned long long` | 8바이트 | `"9"` |
+| 10 | `float_value` | `float` | 4바이트 | `"10"` |
+| 11 | `double_value` | `double` | 8바이트 | `"11"` |
+| 12 | `string_value` | `std::string` | 가변 | `"12"` |
+| 13 | `bytes_value` | `std::vector<uint8_t>` | 가변 | `"13"` |
+| 14 | `container_value` | `std::shared_ptr<value_container>` | 가변 | `"14"` |
+| 15 | `array_value` | `std::vector<optimized_value>` | 가변 | `"15"` |
+
+### 3. SIMD 프로세서 (`internal/simd_processor.h`, `simd_batch.h`)
+
+- **ARM NEON**: Apple Silicon에서 최대 3.2x 속도 향상 (`HAS_ARM_NEON` 자동 감지)
+- **x86 AVX2 / SSE4.2**: x86_64에서 타깃 속성 기반 최적화 (`HAS_AVX2`, `HAS_SSE42`)
+- **Scalar**: 플랫폼 독립적 폴백
+
+### 4. 스레드 안전 컨테이너 (`internal/thread_safe_container.h`)
+
+- **읽기 연산**: `std::shared_lock` 및 `rcu_value<T>` 기반 락프리 스냅샷 읽기(`lockfree_container_reader`)
+- **쓰기 연산**: `std::unique_lock` 배타적 동기화 쓰기
 
 ---
 
 ## 통합 아키텍처
 
-### 생태계 통합 다이어그램
+### 에코시스템 통합 개요
 
-```
-┌───────────────────────────────────────────────────────────┐
-│                    utilities_module                       │
-│  (문자열 변환, 시스템 유틸리티, 플랫폼 지원)                  │
-└─────────────────────────┬─────────────────────────────────┘
-                          │ Foundation dependency
-                          ▼
-┌───────────────────────────────────────────────────────────┐
-│                  container_system (Core)                  │
-│  • 타입 안전 컨테이너                                       │
-│  • 15가지 값 타입                                          │
-│  • SIMD 최적화                                            │
-│  • Binary/JSON/XML 직렬화                                 │
-└────┬──────────────┬──────────────┬────────────────┬───────┘
-     │              │              │                │
-     ▼              ▼              ▼                ▼
-┌─────────┐  ┌──────────┐  ┌──────────┐  ┌──────────────┐
-│messaging│  │ network  │  │ database │  │common_system │
-│ _system │  │ _system  │  │ _system  │  │ (Result<T>)  │
-└─────────┘  └──────────┘  └──────────┘  └──────────────┘
-     │              │              │                │
-     └──────────────┴──────────────┴────────────────┘
-                          │
-                          ▼
-                 ┌────────────────┐
-                 │  Application   │
-                 │     Layer      │
-                 └────────────────┘
-```
+`container_system`은 `common_system`(Tier 0)의 `Result<T>` 및 오류 분류 인터페이스에만 의존하며, 상위 계층 에코시스템 라이브러리(`messaging_system`, `file_trans_system`, `pacs_system`, 선택적 `database_system`)에 직렬화와 구조화된 컨테이너를 제공합니다.
+
+#### `common_system` 통합 및 에러 코드 대역
+
+`common_system`은 `container_system`에 음수 대역 `[-499, -400]`을 예약합니다(`0` 이상은 `Success`/`Invalid`로 분류):
+
+- **값 연산**: `-400` ~ `-409` (`type_mismatch = -400`, `invalid_value = -401`, `key_not_found = -402`, `value_out_of_range = -403`, `key_already_exists = -404`, `empty_key = -405`)
+- **검증 오류**: `-410` ~ `-419` (`schema_validation_failed = -410`, `missing_required_field = -411`, `constraint_violated = -412`, `type_constraint_violated = -413`, `max_size_exceeded = -414`)
+- **직렬화 오류**: `-420` ~ `-429` (`serialization_failed = -420`, `deserialization_failed = -421`, `invalid_format = -422`, `version_mismatch = -423`, `corrupted_data = -424`, `header_parse_failed = -425`, `value_parse_failed = -426`, `encoding_error = -427`)
+- **리소스 오류**: `-430` ~ `-439` (`memory_allocation_failed = -430`, `file_not_found = -431`, `file_read_error = -432`, `file_write_error = -433`, `permission_denied = -434`, `resource_exhausted = -435`, `io_error = -436`)
+- **스레드 안전성 오류**: `-440` ~ `-449` (`lock_acquisition_failed = -440`, `concurrent_modification = -441`, `lock_timeout = -442`)
+- **스키마 검증 (`validation_codes`)**: `-450` ~ `-459` (`missing_required = -450`, `type_mismatch = -451` 등, `<kcenon/container/schema.h>`)
 
 ---
 
 ## 메모리 관리
 
-### RAII 우수성 (20/20 완벽한 점수)
+### RAII 및 메모리 풀링
 
-Container System은 전체 생태계에서 가장 높은 RAII 점수를 달성했으며 참조 구현으로 사용됩니다.
-
-**RAII 구현:**
-
-1. **스마트 포인터 사용 (5/5):**
-   - 값 저장을 위한 100% `std::shared_ptr`
-   - 내부 버퍼를 위한 `std::unique_ptr`
-   - 원시 포인터 소유권 없음
-
-2. **RAII 래퍼 클래스 (5/5):**
-   - 직렬화 버퍼 래퍼
-   - 스레드 안전 컨테이너 래퍼
-   - 자동 리소스 정리
-
-3. **예외 안전성 (4/4):**
-   - 강력한 예외 안전성 보장
-   - 예외 발생 시 리소스 누수 없음
-   - 트랜잭션 방식의 값 업데이트
-
-4. **이동 의미론 (3/3):**
-   - 제로 카피 값 전송
-   - 4.2M 이동/초 성능
-   - 전체적으로 완벽한 전달
-
-5. **리소스 누수 방지 (3/3):**
-   - AddressSanitizer 검증 (누수 0건)
-   - 자동 정리 검증 완료
-   - 수동 메모리 관리 없음
+- **스마트 포인터 기반 소유권**: `std::shared_ptr` 및 `std::unique_ptr` 기반 자동 수명 관리
+- **샤드된 풀 할당자 (`internal/pool_allocator.h`)**:
+  - 스레드 로컬 `pool_allocator`가 16개 프로세스 수명 `shard_pair` 풀 중 하나를 선택
+  - 소형 풀(`<= 64 B`, 청크당 1024 블록) 및 중형 풀(`65-256 B`, 청크당 1024 블록)에서 O(1) 할당
+  - `> 256 B` 할당은 `::operator new` 힙으로 폴백하며, 모든 블록에 `alloc_header{owner}`를 접두사로 부착해 안전한 크로스 스레드 해제를 보장
+  - 자세한 구조와 다이어그램은 [MEMORY_MANAGEMENT.md](advanced/MEMORY_MANAGEMENT.md) 참조
 
 ---
 
 ## 성능 최적화
 
-### 다층 최적화 전략
-
-**1. 컴파일 타임 최적화:**
-- Constexpr 타입 매핑 (런타임 오버헤드 제로)
-- 타입 안전성을 위한 템플릿 메타프로그래밍
-- 핫 패스를 위한 인라인 함수
-- 링크 타임 최적화 (LTO)
-
-**2. 메모리 최적화:**
-- Variant 저장소 (최소 다형성 오버헤드)
-- 문자열을 위한 작은 문자열 최적화 (SSO)
-- 빈번한 할당을 위한 메모리 풀링
-- 캐시 친화적 데이터 레이아웃
-
-**3. CPU 최적화:**
-- SIMD 명령어 (NEON, AVX2, SSE4.2)
-- 분기 예측 힌트
-- 직렬화를 위한 루프 언롤링
-- 대량 연산을 위한 프리페칭
-
-**4. I/O 최적화:**
-- 제로 카피 직렬화 경로
-- 대용량 데이터를 위한 버퍼링 I/O
-- 네트워크 I/O를 위한 scatter-gather
-- 영속성을 위한 메모리 매핑 파일
+1. **컴파일 타임**: `constexpr` 타입 매핑, C++20 concepts, 인라인 핫 패스
+2. **메모리**: `std::variant` 값 저장소, SSO, 16샤드 `fixed_block_pool`
+3. **CPU**: 아키텍처별 자동 감지 SIMD 명령어(ARM NEON, x86 AVX2, SSE4.2)
+4. **I/O 및 뷰**: `get(key, as_view)` 비소유 스팬 조회 및 지연 인덱스 빌드
 
 ---
 
 ## 직렬화 아키텍처
 
-### 형식 비교
+### 포맷 비교
 
-| 형식 | 처리량 | 크기 오버헤드 | 사용 사례 | 검증 |
-|--------|------------|---------------|----------|------------|
-| **Binary** | 2M/s | ~10% | 네트워크, IPC, 저장소 | CRC 선택적 |
-| **JSON** | 800K/s | ~40% | REST API, 디버그 | 스키마 선택적 |
-| **XML** | 600K/s | ~60% | 레거시, SOAP | XSD 필수 |
+| 포맷 | 특징 | 사용 사례 | 검증 |
+|------|------|----------|------|
+| **Binary** | `@header={{}};@data={{}};` 태그 와이어 포맷 | 네트워크, IPC, 고성능 저장소 | 깊이 제한 |
+| **JSON** | 사람이 읽을 수 있는 JSON 텍스트 | REST API, 디버깅, 설정 | 스키마 선택적 |
+| **XML** | 구조화된 XML 텍스트 | 레거시 상호운용 | 스키마 선택적 |
+| **MessagePack** | 컴팩트 바이너리 포맷 | 다국어 RPC, 캐싱 | 깊이 제한 |
+
+### Binary 와이어 포맷
+
+`binary_serializer`와 `value_container::append_datas_unlocked()`는 `@header` / `@data` 태그 표현을 생성합니다:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./assets/diagrams/binary-wire-format-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="./assets/diagrams/binary-wire-format.svg">
+  <img src="./assets/diagrams/binary-wire-format.svg" alt="container_system 커스텀 바이너리 와이어 포맷 레이아웃">
+</picture>
+
+- `message_type != "data_container"`인 경우 헤더 필드 `[1]..[4]`(`target_id`, `target_sub_id`, `source_id`, `source_sub_id`)가 포함되고, 뒤이어 `[5,<message_type>]`, `[6,<version>]`이 기록됩니다.
+- 데이터 항목은 `@data={{[<name>,<type_id>,<value_text>];...}};` 형식으로 직렬화되며 `<type_id>`는 `value_types.h`의 `"0"`..`"15"`입니다.
 
 ---
 
 ## 디자인 패턴
 
-### 1. 팩토리 패턴
-
-**이점:**
-- 타입 안전한 값 생성
-- 중앙 집중식 구성 로직
-- 새로운 타입을 위한 확장성
-
-### 2. 빌더 패턴
-
-**이점:**
-- 구성을 위한 유창한 API
-- 빌드 시점 검증
-- 최적화를 위한 성능 힌트
-
-### 3. 방문자 패턴
-
-**이점:**
-- 타입 안전한 디스패치
-- 확장 가능한 연산
-- 컴파일 타임 검사
-
-### 4. 전략 패턴
-
-**이점:**
-- 런타임 형식 선택
-- 플러그 가능한 직렬화기
-- 형식별 최적화
-
-### 5. 어댑터 패턴
-
-**이점:**
-- 경계에서 타입 안전한 오류 처리
-- 성능을 위한 내부 예외
-- 원활한 생태계 통합
+1. **팩토리 패턴 (`variant_value_factory`, `serializer_factory`)**: 타입 안전 값 생성 및 런타임 코덱 선택
+2. **빌더 패턴 (`messaging_container_builder`)**: 유창한 메시지 구성 및 최적화 힌트
+3. **방문자 패턴**: 타입 안전 `std::variant` 디스패치
+4. **전략 패턴 (`serializer_strategy`)**: Binary, JSON, XML, MessagePack 직렬화기 교체
+5. **어댑터 패턴 (`result_integration.h`)**: `kcenon::common::Result<T>` / `VoidResult` 경계 통합
 
 ---
 
 ## 스레드 안전성 아키텍처
 
-### 동시성 모델
-
-**읽기-쓰기 잠금 전략:**
-- 읽기 연산: 항상 스레드 안전 (동시 읽기 허용)
-- 쓰기 연산: `thread_safe_container` 래퍼로 스레드 안전
-- 직렬화: 읽기 전용 컨테이너에 대해 스레드 안전
-- 값 접근: 동시 읽기 안전, 쓰기는 동기화 필요
-
-**ThreadSanitizer 준수:**
-- 모든 테스트 시나리오에서 데이터 경합 제로 감지
-- 불변 컨테이너를 위한 잠금 없는 읽기 연산
-- 원자적 연산을 위한 적절한 메모리 순서
+- **`thread_safe_container`**: 다중 읽기(`std::shared_lock`) / 단일 쓰기(`std::unique_lock`)
+- **RCU + EBR (`rcu_value<T>`, `epoch_manager`)**: 대기 없는(wait-free) O(1) 스냅샷 읽기 및 3-에포크 지연 메모리 회수 (자세한 시퀀스 다이어그램은 [LOCK_FREE.md](advanced/LOCK_FREE.md) 참조)
 
 ---
 
 ## 오류 처리 전략
 
-### 하이브리드 접근법: 예외 + Result<T>
+### 예외 + `Result<T>` 하이브리드
 
-**내부 연산 (예외):**
-- 고성능 (표준 컨테이너 관행)
-- 강력한 예외 안전성 보장
-- RAII가 정리를 보장
+- **내부 연산**: 강력한 예외 안전성 보장 및 RAII 정리
+- **공개 `Result<T>` API**: 예외를 던지지 않고 `[-499, -400]` 대역 코드로 오류 전파
 
-**외부 API (Result<T>):**
-- 경계에서 타입 안전한 오류 처리
-- 명시적 오류 전파
-- 모나딕 합성 지원
+```cpp
+namespace kcenon::container::error_codes {
+    constexpr int type_mismatch = -400;             // 값 연산 (-400..-409)
+    constexpr int schema_validation_failed = -410;  // 검증 (-410..-419)
+    constexpr int serialization_failed = -420;      // 직렬화 (-420..-429)
+    constexpr int memory_allocation_failed = -430;  // 리소스 (-430..-439)
+    constexpr int lock_acquisition_failed = -440;   // 스레드 안전성 (-440..-449)
+}
+// 스키마 필드 검증 코드는 schema.h의 validation_codes (-450..-459) 사용
+```
+
+---
+
+## Long/ULong 타입 정책 및 크로스 언어 호환성
+
+플랫폼 간 `long` 크기 차이(Unix LP64 8바이트 vs Windows LLP64 4바이트)로 인한 직렬화 불일치를 방지하기 위해, `long_value`(6)와 `ulong_value`(7)는 모든 플랫폼에서 **32비트 범위**를 강제합니다. 64비트 정수가 필요한 경우 `llong_value`(8) 및 `ullong_value`(9)를 사용해야 합니다.
+
+| 타입 ID | 이름 | 직렬화 범위 | 와이어 크기 |
+|---------|------|-------------|-------------|
+| 6 | `long_value` | `[-2^31, 2^31 - 1]` | 4바이트 LE |
+| 7 | `ulong_value` | `[0, 2^32 - 1]` | 4바이트 LE |
+| 8 | `llong_value` | `[-2^63, 2^63 - 1]` | 8바이트 LE |
+| 9 | `ullong_value` | `[0, 2^64 - 1]` | 8바이트 LE |
+
+자세한 계약 및 테스트는 [value_types.h](../include/kcenon/container/value_types.h), [error_codes.h](../include/kcenon/container/error_codes.h), [test_long_range_checking.cpp](../tests/test_long_range_checking.cpp)를 참조하세요.
+
+---
+
+## 에코시스템 의존성
+
+`container_system`은 14개 저장소 kcenon 에코시스템의 **Tier 1**에서 데이터 직렬화 계층을 담당합니다.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./assets/diagrams/ecosystem-self-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="./assets/diagrams/ecosystem-self.svg">
+  <img src="./assets/diagrams/ecosystem-self.svg" alt="container_system을 강조한 kcenon 14개 저장소 에코시스템 토폴로지">
+</picture>
+
+> **에코시스템 참조**:
+> [common_system](https://github.com/kcenon/common_system) — Tier 0: `Result<T>` 오류 처리 (유일한 필수 의존성)
+> [database_system](https://github.com/kcenon/database_system) — Tier 3: 데이터베이스 레코드 직렬화 (선택 통합)
+> [messaging_system](https://github.com/kcenon/messaging_system) — Tier 5: 구조화된 메시지 페이로드 (소비자)
+> [file_trans_system](https://github.com/kcenon/file_trans_system) — Tier 5: 청크 전송 페이로드 (소비자)
+> [pacs_system](https://github.com/kcenon/pacs_system) — Tier 5: DICOM 데이터 직렬화 (소비자)
 
 ---
 
 ## 결론
 
-Container System 아키텍처는 다음을 위해 설계되었습니다:
-- **고성능**: SIMD, 제로 카피, 효율적인 메모리 관리
-- **타입 안전성**: 컴파일 타임 검사, `std::variant`, 강력한 타이핑
-- **확장성**: 팩토리, 방문자, 전략 패턴
-- **통합**: 원활한 생태계 상호 운용성
-- **신뢰성**: RAII, 스레드 안전성, 예외 안전성
-
-이 아키텍처는 독립적인 사용성과 최적의 성능을 유지하면서 전체 생태계에 걸친 모든 데이터 직렬화 요구사항의 기반으로 사용됩니다.
+Container System 아키텍처는 **고성능**(SIMD, 비소유 뷰, 샤드 메모리 풀), **타입 안전성**(컴파일 타임 concepts, `std::variant`), **확장성**(팩토리/방문자/전략 패턴), **신뢰성**(RAII, RCU/EBR, `Result<T>` 오류 모델)을 기반으로 생태계 전체의 데이터 직렬화 기반을 제공합니다.
 
 ---
 
 **유지 관리자:** kcenon@naver.com
 **라이선스:** Apache-2.0 WITH LLVM-exception
 **버전:** 1.0.0
-**최종 업데이트:** 2025-10-22
+**최종 업데이트:** 2026-12-20

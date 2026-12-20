@@ -13,8 +13,9 @@ category: "API"
 > **SSOT**: This document is the single source of truth for **container_system API Reference**.
 
 > **Version**: 1.0.0 (aligned with `vcpkg.json` and `CMakeLists.txt`)
-> **Last Updated**: 2026-04-14
-> **Status**: C++20 Concepts integrated, variant_value_v2 migration complete. Unified serialization API with Strategy pattern (Issue #313, #314).
+> **Last Updated**: 2026-12-20
+> **Language**: **English** | [한국어](API_REFERENCE.kr.md)
+> **Status**: C++20 Concepts integrated, unified `value_container` / `optimized_value` storage, Strategy-pattern serialization (`serializer_factory`), and `[-499, -400]` error codes.
 
 ## Table of Contents
 
@@ -30,17 +31,20 @@ category: "API"
 
 ## Namespace
 
-### `container_module`
+### `kcenon::container`
 
-All public APIs of container_system are contained in this namespace.
+All public APIs of `container_system` reside in `kcenon::container` (a deprecated compatibility alias `namespace container_module = kcenon::container;` is provided in `<kcenon/container/fwd.h>`).
 
 **Sub-namespaces**:
-- `container_module::concepts` - C++20 concepts for type validation
+- `kcenon::container::concepts` - C++20 concepts for type validation
+- `kcenon::container::async` - C++20 coroutine async API (`task<T>`, `generator<T>`, `async_container`)
+- `kcenon::container::error_codes` - Standardized `[-499, -400]` error codes
+- `kcenon::container::validation_codes` - Schema validation error codes (`-450` to `-459`)
 
 **Included Items**:
-- `variant_value_v2` - Next-generation Value system (recommended)
-- `container` - Value container
-- Serialization functions
+- `value_container` (aliased as `message_buffer`) - Primary serializable container
+- `optimized_value` / `value_variant` / `value_store` - Strongly-typed 16-type value storage
+- `serializer_factory` / `serializer_strategy` - Binary, JSON, XML, and MessagePack codecs
 - C++20 concepts for compile-time type validation
 
 ---
@@ -49,7 +53,7 @@ All public APIs of container_system are contained in this namespace.
 
 ### Overview
 
-**Header**: `#include <container/core/concepts.h>`
+**Header**: `#include <kcenon/container/concepts.h>`
 
 **Description**: C++20 concepts for container_system type validation. These concepts enable compile-time validation with clear error messages, replacing SFINAE-based constraints.
 
@@ -70,8 +74,8 @@ concept Arithmetic = std::is_arithmetic_v<T>;
 
 **Example**:
 ```cpp
-#include <container/core/concepts.h>
-using namespace container_module::concepts;
+#include <kcenon/container/concepts.h>
+using namespace kcenon::container::concepts;
 
 template<Arithmetic T>
 value make_numeric_value(std::string_view name, T val);
@@ -129,8 +133,8 @@ concept TriviallyCopyable = std::is_trivially_copyable_v<T>;
 
 **Example**:
 ```cpp
-#include <container/core/concepts.h>
-using namespace container_module::concepts;
+#include <kcenon/container/concepts.h>
+using namespace kcenon::container::concepts;
 
 // Used in simd_batch for SIMD-friendly batches (renamed from typed_container in Issue #328)
 template<TriviallyCopyable TValue>
@@ -186,8 +190,8 @@ concept ValueVariantType =
 
 **Example**:
 ```cpp
-#include <container/core/concepts.h>
-using namespace container_module::concepts;
+#include <kcenon/container/concepts.h>
+using namespace kcenon::container::concepts;
 
 template<ValueVariantType T>
 void set_typed(std::string_view key, T&& val);
@@ -242,8 +246,8 @@ concept ValueVisitor = std::move_constructible<V>;
 
 **Example**:
 ```cpp
-#include <container/core/concepts.h>
-using namespace container_module::concepts;
+#include <kcenon/container/concepts.h>
+using namespace kcenon::container::concepts;
 
 template<ValueVisitor V>
 auto visit(V&& visitor) const;
@@ -266,8 +270,8 @@ concept KeyValueCallback = std::invocable<F, const std::string&, const value&>;
 
 **Example**:
 ```cpp
-#include <container/core/concepts.h>
-using namespace container_module::concepts;
+#include <kcenon/container/concepts.h>
+using namespace kcenon::container::concepts;
 
 template<KeyValueCallback Func>
 void for_each(Func&& func) const;
@@ -409,7 +413,7 @@ It is distinct from `value_container`'s textual `@header`/`@data` binary format.
 
 ### Overview
 
-**Header**: `#include <container/values/variant_value_v2.h>`
+**Header**: `#include <kcenon/container/internal/value.h>`
 
 **Description**: High-performance type-safe variant value implementation (4.39x performance improvement)
 
@@ -421,9 +425,9 @@ It is distinct from `value_container`'s textual `@header`/`@data` binary format.
 ### Creation and Access
 
 ```cpp
-#include <container/values/variant_value_v2.h>
+#include <kcenon/container/internal/value.h>
 
-using namespace container_module;
+using namespace kcenon::container;
 
 // Creation
 variant_value_v2 val_int(42);
@@ -513,16 +517,16 @@ void set(const T& value);
 
 ### container class
 
-**Header**: `#include <container/container.h>`
+**Header**: `#include <kcenon/container/container.h>`
 
 **Description**: Key-Value store
 
 #### Creation and Usage
 
 ```cpp
-#include <container/container.h>
+#include <kcenon/container/container.h>
 
-using namespace container_module;
+using namespace kcenon::container;
 
 container c;
 
@@ -589,7 +593,7 @@ bool remove(const std::string& key);
 
 ### Overview
 
-**Header**: `#include <container/core/container/metrics.h>`
+**Header**: `#include <kcenon/container/metrics.h>`
 
 **Description**: Comprehensive observability metrics infrastructure for monitoring container operations with nanosecond precision timing, latency histograms, and multiple export formats.
 
@@ -711,8 +715,8 @@ std::string prometheus = c.metrics_to_prometheus();
 ### Usage Example
 
 ```cpp
-#include <container/container.h>
-using namespace container_module;
+#include <kcenon/container/container.h>
+using namespace kcenon::container;
 
 // Enable metrics
 value_container::set_metrics_enabled(true);
@@ -749,9 +753,9 @@ value_container::set_metrics_enabled(false);
 
 ### Overview
 
-**Header**: `#include <container/internal/async/async.h>`
+**Header**: `#include <kcenon/container/internal/async/async.h>`
 
-**Namespace**: `container_module::async`
+**Namespace**: `kcenon::container::async`
 
 **Description**: C++20 coroutine-based asynchronous API for non-blocking container operations.
 
@@ -825,8 +829,8 @@ task<T> make_exceptional_task(std::exception_ptr ex);
 #### Example
 
 ```cpp
-#include <container/internal/async/async.h>
-using namespace container_module::async;
+#include <kcenon/container/internal/async/async.h>
+using namespace kcenon::container::async;
 
 task<int> compute() {
     co_return 42;
@@ -1053,8 +1057,8 @@ template<typename T>
 #### Example
 
 ```cpp
-#include <container/internal/async/async.h>
-using namespace container_module::async;
+#include <kcenon/container/internal/async/async.h>
+using namespace kcenon::container::async;
 
 task<void> example() {
     // Create and populate
@@ -1130,7 +1134,7 @@ task<void> file_example() {
 
 ### thread_pool_executor
 
-**Header**: `#include <container/internal/async/thread_pool_executor.h>`
+**Header**: `#include <kcenon/container/internal/async/thread_pool_executor.h>`
 
 Thread pool for efficient async task execution.
 
@@ -1173,8 +1177,8 @@ void stop();
 #### Example
 
 ```cpp
-#include <container/internal/async/thread_pool_executor.h>
-using namespace container_module::async;
+#include <kcenon/container/internal/async/thread_pool_executor.h>
+using namespace kcenon::container::async;
 
 thread_pool_executor executor(4);
 
@@ -1196,7 +1200,7 @@ executor.spawn(async_work());
 ### Feature Detection
 
 ```cpp
-namespace container_module::async {
+namespace kcenon::container::async {
     inline constexpr bool has_coroutine_support = /* true if coroutines available */;
 }
 ```
@@ -1216,114 +1220,129 @@ namespace container_module::async {
 
 ### Overview
 
-**Header**: `#include <container/core/container/error_codes.h>`
+**Header**: `#include <kcenon/container/error_codes.h>` (and `<kcenon/container/schema.h>` for `validation_codes`)
 
-**Description**: Standardized error codes for container_system Result<T> pattern. Error codes are organized into categories by hundreds digit for easy identification and handling.
+**Description**: Standardized negative error codes for `container_system`'s `kcenon::common::Result<T>` integration. Because `common_system` reserves `[-499, -400]` for `container_system` and classifies any non-negative code as `Success` or `Invalid`, all container error codes are negative and divided into 10-wide sub-bands so `kcenon::common::error::get_category_name(code)` resolves them as `"ContainerSystem"`.
 
-**Namespace**: `container_module::error_codes`
+**Namespaces**: `kcenon::container::error_codes` and `kcenon::container::validation_codes`
 
 ### Error Code Categories
 
 | Category | Range | Description |
 |----------|-------|-------------|
-| Value operations | 1xx (100-199) | Key/value access and modification errors |
-| Serialization | 2xx (200-299) | Data format and encoding errors |
-| Validation | 3xx (300-399) | Schema and constraint validation errors |
-| Resource | 4xx (400-499) | File and memory resource errors |
-| Thread safety | 5xx (500-599) | Concurrency and locking errors |
+| Value operations | -400 to -409 | Key/value access and modification errors |
+| Validation | -410 to -419 | Schema and constraint validation errors |
+| Serialization | -420 to -429 | Data format and encoding errors |
+| Resource | -430 to -439 | Memory allocation and file I/O resource errors |
+| Thread safety | -440 to -449 | Concurrency and locking errors |
+| Schema validation (`validation_codes`) | -450 to -459 | Field-level schema validation errors (`<kcenon/container/schema.h>`) |
 
 ### Error Codes Reference
 
-#### Value Operations (1xx)
+#### Value Operations (-400 to -409)
 
 | Code | Name | Description |
 |------|------|-------------|
-| 100 | `key_not_found` | Requested key does not exist in the container |
-| 101 | `type_mismatch` | Value type does not match the requested type |
-| 102 | `value_out_of_range` | Numeric value is outside the valid range |
-| 103 | `invalid_value` | Value is invalid for the operation |
-| 104 | `key_already_exists` | Key already exists when unique key required |
-| 105 | `empty_key` | Empty key name provided |
+| -400 | `type_mismatch` | Value type does not match requested type (aligned with `common_system::value_type_mismatch`) |
+| -401 | `invalid_value` | Value is invalid for operation (aligned with `common_system::invalid_value_type`) |
+| -402 | `key_not_found` | Requested key does not exist in the container |
+| -403 | `value_out_of_range` | Numeric value is outside the valid range |
+| -404 | `key_already_exists` | Key already exists when unique key required |
+| -405 | `empty_key` | Empty key name provided |
 
-#### Serialization (2xx)
-
-| Code | Name | Description |
-|------|------|-------------|
-| 200 | `serialization_failed` | Serialization operation failed |
-| 201 | `deserialization_failed` | Deserialization operation failed |
-| 202 | `invalid_format` | Data format is invalid or unrecognized |
-| 203 | `version_mismatch` | Data version does not match expected version |
-| 204 | `corrupted_data` | Data is corrupted or incomplete |
-| 205 | `header_parse_failed` | Header parsing failed |
-| 206 | `value_parse_failed` | Value parsing failed |
-| 207 | `encoding_error` | Encoding/decoding error (e.g., invalid UTF-8) |
-
-#### Validation (3xx)
+#### Validation (-410 to -419)
 
 | Code | Name | Description |
 |------|------|-------------|
-| 300 | `schema_validation_failed` | Schema validation failed |
-| 301 | `missing_required_field` | Required field is missing |
-| 302 | `constraint_violated` | Constraint was violated |
-| 303 | `type_constraint_violated` | Type constraint not satisfied |
-| 304 | `max_size_exceeded` | Maximum size exceeded |
+| -410 | `schema_validation_failed` | Schema validation failed |
+| -411 | `missing_required_field` | Required field is missing |
+| -412 | `constraint_violated` | Constraint was violated |
+| -413 | `type_constraint_violated` | Type constraint not satisfied |
+| -414 | `max_size_exceeded` | Maximum size exceeded |
 
-#### Resource (4xx)
-
-| Code | Name | Description |
-|------|------|-------------|
-| 400 | `memory_allocation_failed` | Memory allocation failed |
-| 401 | `file_not_found` | File not found |
-| 402 | `file_read_error` | File read error |
-| 403 | `file_write_error` | File write error |
-| 404 | `permission_denied` | Permission denied |
-| 405 | `resource_exhausted` | Resource exhausted |
-| 406 | `io_error` | I/O operation failed |
-
-#### Thread Safety (5xx)
+#### Serialization (-420 to -429)
 
 | Code | Name | Description |
 |------|------|-------------|
-| 500 | `lock_acquisition_failed` | Lock acquisition failed |
-| 501 | `concurrent_modification` | Concurrent modification detected |
-| 502 | `lock_timeout` | Deadlock detected or timeout |
+| -420 | `serialization_failed` | Serialization failed (aligned with `common_system::serialization_failed`) |
+| -421 | `deserialization_failed` | Deserialization failed (aligned with `common_system::deserialization_failed`) |
+| -422 | `invalid_format` | Data format invalid or unrecognized (aligned with `common_system::invalid_format`) |
+| -423 | `version_mismatch` | Data version does not match expected version |
+| -424 | `corrupted_data` | Data is corrupted or incomplete |
+| -425 | `header_parse_failed` | Header parsing failed |
+| -426 | `value_parse_failed` | Value parsing failed |
+| -427 | `encoding_error` | Encoding/decoding error (e.g., invalid UTF-8) |
+
+#### Resource (-430 to -439)
+
+| Code | Name | Description |
+|------|------|-------------|
+| -430 | `memory_allocation_failed` | Memory allocation failed |
+| -431 | `file_not_found` | File not found |
+| -432 | `file_read_error` | File read error |
+| -433 | `file_write_error` | File write error |
+| -434 | `permission_denied` | Permission denied |
+| -435 | `resource_exhausted` | Resource exhausted |
+| -436 | `io_error` | I/O operation failed |
+
+#### Thread Safety (-440 to -449)
+
+| Code | Name | Description |
+|------|------|-------------|
+| -440 | `lock_acquisition_failed` | Lock acquisition failed |
+| -441 | `concurrent_modification` | Concurrent modification detected |
+| -442 | `lock_timeout` | Deadlock detected or timeout |
+
+#### Schema Validation (`validation_codes`, -450 to -459)
+
+| Code | Name | Description |
+|------|------|-------------|
+| -450 | `missing_required` | Required field is missing from container |
+| -451 | `type_mismatch` | Field type does not match schema definition |
+| -452 | `out_of_range` | Numeric value is outside specified range |
+| -453 | `invalid_length` | String or bytes length is outside specified bounds |
+| -454 | `pattern_mismatch` | String does not match specified regex pattern |
+| -455 | `not_in_allowed_values` | Value is not in allowed values list |
+| -456 | `custom_validation_failed` | Custom validator returned failure |
+| -457 | `nested_validation_failed` | Nested container schema validation failed |
 
 ### Utility Functions
 
 #### `get_message(int code)`
 
-Returns a human-readable message for an error code.
+Returns a human-readable message for an error code (`constexpr std::string_view`).
 
 ```cpp
-#include <container/core/container/error_codes.h>
+#include <kcenon/container/error_codes.h>
 
-using namespace container_module::error_codes;
+using namespace kcenon::container::error_codes;
 
 auto msg = get_message(key_not_found);  // Returns "Key not found"
-auto msg2 = get_message(999);           // Returns "Unknown error"
+auto msg2 = get_message(-999);          // Returns "Unknown error"
 ```
 
 #### `get_category(int code)`
 
-Returns the category name for an error code.
+Returns the category name for an error code (`constexpr std::string_view`).
 
 ```cpp
-auto cat = get_category(100);   // Returns "value_operation"
-auto cat2 = get_category(200);  // Returns "serialization"
-auto cat3 = get_category(300);  // Returns "validation"
-auto cat4 = get_category(400);  // Returns "resource"
-auto cat5 = get_category(500);  // Returns "thread_safety"
+auto cat = get_category(-402);   // Returns "value_operation"
+auto cat2 = get_category(-410);  // Returns "validation"
+auto cat3 = get_category(-420);  // Returns "serialization"
+auto cat4 = get_category(-430);  // Returns "resource"
+auto cat5 = get_category(-440);  // Returns "thread_safety"
 ```
 
 #### Category Check Functions
 
 ```cpp
-// Check if error belongs to a specific category
-bool is_value_error(int code);         // Check if 1xx range
-bool is_serialization_error(int code); // Check if 2xx range
-bool is_validation_error(int code);    // Check if 3xx range
-bool is_resource_error(int code);      // Check if 4xx range
-bool is_thread_error(int code);        // Check if 5xx range
+// Check if error belongs to a specific 10-wide negative sub-band
+constexpr bool is_category(int code, int category_base) noexcept;
+constexpr bool is_value_error(int code) noexcept;         // [-409, -400]
+constexpr bool is_validation_error(int code) noexcept;    // [-419, -410]
+constexpr bool is_serialization_error(int code) noexcept; // [-429, -420]
+constexpr bool is_resource_error(int code) noexcept;      // [-439, -430]
+constexpr bool is_thread_error(int code) noexcept;        // [-449, -440]
 
 // Example usage
 if (is_resource_error(err.code)) {
@@ -1343,31 +1362,31 @@ auto msg = make_message(file_not_found, "/path/to/file.txt");
 ### Usage Example
 
 ```cpp
-#include <container/core/container/error_codes.h>
+#include <kcenon/container/container.h>
+#include <kcenon/container/error_codes.h>
 
-using namespace container_module;
-using namespace container_module::error_codes;
+using namespace kcenon::container;
+using namespace kcenon::container::error_codes;
 
-Result<int> get_value(const value_container& c, std::string_view key) {
-    auto val = c.get_value(key);
-    if (!val) {
-        return error(error_info{
+kcenon::common::Result<std::string> read_username(const value_container& c) {
+    auto res = c.get<std::string>("username");
+    if (!res.is_ok()) {
+        return kcenon::common::make_error<std::string>(
             key_not_found,
-            make_message(key_not_found, key),
-            "container_system"
-        });
+            make_message(key_not_found, "username"),
+            "container_system");
     }
-    // Process value...
+    return res;
 }
 
 // Error handling
-auto result = get_value(container, "user_id");
-if (!result) {
+auto result = read_username(container);
+if (!result.is_ok()) {
     const auto& err = result.error();
     if (is_value_error(err.code)) {
-        // Handle value-related errors
+        // Handle value-related errors (-400 to -409)
     } else if (is_resource_error(err.code)) {
-        // Handle resource-related errors
+        // Handle resource-related errors (-430 to -439)
     }
 }
 ```
@@ -1376,33 +1395,29 @@ if (!result) {
 
 ## Serialization/Deserialization
 
-### JSON Serialization
+### Unified Serialization API
 
 ```cpp
-#include <container/serialization.h>
+#include <kcenon/container/container.h>
 
-using namespace container_module;
+using namespace kcenon::container;
 
-container c;
-c.add("name", variant_value_v2("Alice"));
-c.add("age", variant_value_v2(30));
+auto c = std::make_shared<value_container>();
+c->set("name", std::string("Alice")).set("age", 30);
 
-// Serialize to JSON
-std::string json = serialize_to_json(c);
-// {"name":"Alice","age":30}
+// Serialize to JSON string
+auto json = c->serialize_string(value_container::serialization_format::json);
 
-// Deserialize from JSON
-container c2 = deserialize_from_json(json);
-```
+// Serialize to Binary / MessagePack / XML bytes
+auto binary = c->serialize(value_container::serialization_format::binary);
+auto msgpack = c->serialize(value_container::serialization_format::msgpack);
 
-### Binary Serialization
-
-```cpp
-// Serialize to binary
-std::vector<uint8_t> binary = serialize_to_binary(c);
-
-// Deserialize from binary
-container c2 = deserialize_from_binary(binary);
+// Deserialize with format auto-detection
+auto c2 = std::make_shared<value_container>();
+if (binary.is_ok()) {
+    auto ok = c2->deserialize(binary.value());
+    (void)ok;
+}
 ```
 
 ---
@@ -1477,13 +1492,13 @@ int i = val_new.get<int>();
 
 ### Current Architecture
 
-The container system now uses a unified `value_container` class (alias: `message_buffer` since v2.0.0) with:
+The container system now uses a unified `value_container` class (alias: `message_buffer`) with:
 - **16 value types** (indices 0–15, including `array_value`)
-- **Strategy pattern** for format-specific serialization (`serializer_strategy.h`)
+- **Strategy pattern** for format-specific serialization (`serializer_strategy.h`, `serializer_factory.h`)
 - **Result-based API** for error handling (`get_result()`, `set_result()`, etc.)
-- **Zero-copy deserialization** via `get(key, as_view)`
+- **Zero-copy view access** via `get(key, as_view)`
 - **Schema validation** via `deserialize_result(data, schema)`
-- **Thread-safe wrapper** for concurrent writes (`thread_safe_wrapper`)
+- **Thread-safe wrapper** for concurrent writes (`thread_safe_container`)
 
 ### Recommendations
 
@@ -1495,6 +1510,6 @@ The container system now uses a unified `value_container` class (alias: `message
 ---
 
 **Created**: 2025-11-21
-**Updated**: 2026-02-08
-**Version**: 0.3.0.0
+**Updated**: 2026-12-20
+**Version**: 1.0.0
 **Author**: kcenon@naver.com

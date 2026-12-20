@@ -3,14 +3,14 @@ doc_id: "CNT-PROJ-001"
 doc_title: "변경 이력"
 doc_version: "1.0.0"
 doc_date: "2026-04-04"
-doc_status: "Released"
+doc_status: "Deprecated"
 project: "container_system"
 category: "PROJ"
 ---
 
 # 변경 이력
 
-> **SSOT**: This document is the single source of truth for **변경 이력**.
+> **Deprecated / Archived**: 이 문서는 루트 [CHANGELOG.md](../../CHANGELOG.md)로 통합되어 보관되었습니다. 참고용 이력으로만 유지됩니다.
 
 Container System 프로젝트의 모든 주요 변경 사항이 이 파일에 문서화됩니다.
 
