@@ -12,7 +12,7 @@ category: "MIGR"
 
 > **SSOT**: This document is the single source of truth for **Migration Guide - Container System**.
 
-> **Language:** **English** | [한국어](MIGRATION.kr.md)
+> **Language:** **English** (see [NAMESPACE_MIGRATION.kr.md](NAMESPACE_MIGRATION.kr.md) for Korean namespace migration notes)
 
 ## Overview
 

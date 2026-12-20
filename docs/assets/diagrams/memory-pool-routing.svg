@@ -1,0 +1,114 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 515" width="840" height="515" role="img" aria-label="Sharded Memory Pool &amp; Size-Class Routing">
+  <title>Sharded Memory Pool &amp; Size-Class Routing</title>
+  <defs>
+    <filter id="shadow" x="-4%" y="-4%" width="108%" height="114%">
+      <feDropShadow dx="0" dy="1.5" stdDeviation="2" flood-color="#0f172a" flood-opacity="0.07"/>
+    </filter>
+    <marker id="arrow-indigo" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4f46e5"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#2563eb"/>
+    </marker>
+    <marker id="arrow-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#0d9488"/>
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d97706"/>
+    </marker>
+    <marker id="arrow-emerald" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#059669"/>
+    </marker>
+    <marker id="arrow-purple" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#9333ea"/>
+    </marker>
+    <marker id="arrow-rose" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#e11d48"/>
+    </marker>
+    <marker id="arrow-slate" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#475569"/>
+    </marker>
+  </defs>
+  <rect width="840" height="515" rx="12" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="24" y="34" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#0f172a">Sharded Memory Pool &amp; Size-Class Routing</text>
+  <text x="24" y="54" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12" fill="#64748b">pool_allocator (thread-local) -&gt; 16 process-lifetime shard_pair pools</text>
+  <g class="dg-pill">
+    <rect x="710.6" y="20" width="105.4" height="20" rx="10" fill="#ffffff" stroke="#14b8a6" stroke-width="1"/>
+    <text x="763.3" y="33.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="10" font-weight="600" fill="#115e59" text-anchor="middle">pool_allocator.h</text>
+  </g>
+  <line x1="24" y1="66" x2="816" y2="66" stroke="#e2e8f0" stroke-width="1"/>
+  <g class="dg-card">
+    <rect x="325.1" y="84" width="203" height="81" rx="10" fill="#eef2ff" stroke="#6366f1" stroke-width="1.5" filter="url(#shadow)"/>
+    <path d="M335.1,84 h183 a10,10 0 0 1 10,10 v18 h-203 v-18 a10,10 0 0 1 10,-10 z" fill="#e0e7ff" opacity="0.90"/>
+    <line x1="325.1" y1="112" x2="528.1" y2="112" stroke="#6366f1" stroke-width="0.8" opacity="0.45"/>
+    <text x="339.1" y="102.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#3730a3">pool_allocator::allocate(n)</text>
+    <text x="339.1" y="128" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#1e293b">thread_local instance()</text>
+    <text x="339.1" y="144.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#1e293b">Prefixes alloc_header{owner}</text>
+  </g>
+  <g class="dg-card">
+    <rect x="37.7" y="221" width="210.2" height="81" rx="10" fill="#ecfdf5" stroke="#10b981" stroke-width="1.5" filter="url(#shadow)"/>
+    <path d="M47.7,221 h190.2 a10,10 0 0 1 10,10 v18 h-210.2 v-18 a10,10 0 0 1 10,-10 z" fill="#d1fae5" opacity="0.90"/>
+    <line x1="37.7" y1="249" x2="247.8" y2="249" stroke="#10b981" stroke-width="0.8" opacity="0.45"/>
+    <text x="51.7" y="239.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#065f46">Small Pool (&lt;= 64 B)</text>
+    <text x="51.7" y="265" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#1e293b">shard_.small_pool</text>
+    <text x="51.7" y="281.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#1e293b">1024 blocks/chunk, O(1) freelist</text>
+  </g>
+  <g class="dg-card">
+    <rect x="321.5" y="221" width="210.2" height="81" rx="10" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.5" filter="url(#shadow)"/>
+    <path d="M331.5,221 h190.2 a10,10 0 0 1 10,10 v18 h-210.2 v-18 a10,10 0 0 1 10,-10 z" fill="#dbeafe" opacity="0.90"/>
+    <line x1="321.5" y1="249" x2="531.7" y2="249" stroke="#3b82f6" stroke-width="0.8" opacity="0.45"/>
+    <text x="335.5" y="239.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1e40af">Medium Pool (65 - 256 B)</text>
+    <text x="335.5" y="265" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#1e293b">shard_.medium_pool</text>
+    <text x="335.5" y="281.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#1e293b">1024 blocks/chunk, O(1) freelist</text>
+  </g>
+  <g class="dg-card">
+    <rect x="608.7" y="221" width="180" height="81" rx="10" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.5" filter="url(#shadow)"/>
+    <path d="M618.7,221 h160 a10,10 0 0 1 10,10 v18 h-180 v-18 a10,10 0 0 1 10,-10 z" fill="#fef3c7" opacity="0.90"/>
+    <line x1="608.7" y1="249" x2="788.7" y2="249" stroke="#f59e0b" stroke-width="0.8" opacity="0.45"/>
+    <text x="622.7" y="239.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#92400e">Direct Heap (&gt; 256 B)</text>
+    <text x="622.7" y="265" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#1e293b">::operator new(nothrow)</text>
+    <text x="622.7" y="281.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#1e293b">alloc_header{nullptr}</text>
+  </g>
+  <g class="dg-card">
+    <rect x="28" y="358" width="229.5" height="81" rx="10" fill="#f0fdfa" stroke="#14b8a6" stroke-width="1.5" filter="url(#shadow)"/>
+    <path d="M38,358 h209.5 a10,10 0 0 1 10,10 v18 h-229.5 v-18 a10,10 0 0 1 10,-10 z" fill="#ccfbf1" opacity="0.90"/>
+    <line x1="28" y1="386" x2="257.5" y2="386" stroke="#14b8a6" stroke-width="0.8" opacity="0.45"/>
+    <text x="42" y="376.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#115e59">16 Process-Lifetime Shards</text>
+    <text x="42" y="402" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#1e293b">fixed_block_pool per shard</text>
+    <text x="42" y="418.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#1e293b">Binary-search chunk bounds on free</text>
+  </g>
+  <g class="dg-card">
+    <rect x="595.7" y="358" width="206" height="81" rx="10" fill="#f8fafc" stroke="#64748b" stroke-width="1.5" filter="url(#shadow)"/>
+    <path d="M605.7,358 h186 a10,10 0 0 1 10,10 v18 h-206 v-18 a10,10 0 0 1 10,-10 z" fill="#e2e8f0" opacity="0.90"/>
+    <line x1="595.7" y1="386" x2="801.7" y2="386" stroke="#64748b" stroke-width="0.8" opacity="0.45"/>
+    <text x="609.7" y="376.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#334155">Cross-Thread deallocate(p)</text>
+    <text x="609.7" y="402" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#1e293b">Reads alloc_header-&gt;owner</text>
+    <text x="609.7" y="418.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#1e293b">Safe even after thread exit</text>
+  </g>
+  <path d="M 426.6 165 L 426.6 193 L 142.8 193 L 142.8 219" fill="none" stroke="#059669" stroke-width="1.6" marker-end="url(#arrow-emerald)"/>
+  <g class="dg-edge-label">
+    <rect x="254.5" y="184" width="60.4" height="18" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#cbd5e1" stroke-width="0.9"/>
+    <text x="284.7" y="196.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="10" font-weight="600" fill="#059669" text-anchor="middle">n &lt;= 64 B</text>
+  </g>
+  <path d="M 426.6 165 L 426.6 219" fill="none" stroke="#2563eb" stroke-width="1.6" marker-end="url(#arrow-blue)"/>
+  <g class="dg-edge-label">
+    <rect x="396.4" y="183" width="60.4" height="18" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#cbd5e1" stroke-width="0.9"/>
+    <text x="426.6" y="195.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="10" font-weight="600" fill="#2563eb" text-anchor="middle">65..256 B</text>
+  </g>
+  <path d="M 426.6 165 L 426.6 193 L 698.7 193 L 698.7 219" fill="none" stroke="#d97706" stroke-width="1.6" stroke-dasharray="5,4" marker-end="url(#arrow-amber)"/>
+  <g class="dg-edge-label">
+    <rect x="502.0" y="184" width="121.2" height="18" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#cbd5e1" stroke-width="0.9"/>
+    <text x="562.6" y="196.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="10" font-weight="600" fill="#d97706" text-anchor="middle">n &gt; 256 B or disabled</text>
+  </g>
+  <path d="M 142.8 302 L 142.8 356" fill="none" stroke="#0d9488" stroke-width="1.6" marker-end="url(#arrow-teal)"/>
+  <path d="M 426.6 302 L 426.6 330 L 142.8 330 L 142.8 356" fill="none" stroke="#0d9488" stroke-width="1.6" marker-end="url(#arrow-teal)"/>
+  <path d="M 257.5 398.5 L 593.7 398.5" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#arrow-slate)"/>
+  <path d="M 698.7 302 L 698.7 356" fill="none" stroke="#d97706" stroke-width="1.6" stroke-dasharray="5,4" marker-end="url(#arrow-amber)"/>
+  <g class="dg-legend">
+    <rect x="24" y="467" width="792" height="32" rx="8" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1"/>
+    <line x1="40" y1="483" x2="66" y2="483" stroke="#059669" stroke-width="1.8" marker-end="url(#arrow-emerald)"/>
+    <text x="74" y="486.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" fill="#475569">Pool fast path (CONTAINER_USE_MEMORY_POOL=1)</text>
+    <line x1="366.8" y1="483" x2="392.8" y2="483" stroke="#d97706" stroke-width="1.8" stroke-dasharray="5,3" marker-end="url(#arrow-amber)"/>
+    <text x="400.8" y="486.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" fill="#475569">Heap fallback path</text>
+  </g>
+</svg>

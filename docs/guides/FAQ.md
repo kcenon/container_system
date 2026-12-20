@@ -508,7 +508,7 @@ std::cout << "Memory: " << diag.memory_usage << " bytes\n";
 
 **Documentation:**
 - [Quick Start](QUICK_START.md) - 5-minute guide
-- [Best Practices](BEST_PRACTICES.md) - Production patterns
+- [Production Quality](../PRODUCTION_QUALITY.md) - Quality and sanitizer compliance
 - [Architecture](../ARCHITECTURE.md) - System design
 - [Integration](INTEGRATION.md) - Integration guides
 

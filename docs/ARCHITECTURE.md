@@ -12,8 +12,8 @@ category: "ARCH"
 
 > **SSOT**: This document is the single source of truth for **Architecture Documentation - Container System**.
 
-> **Version:** 0.1.0.0
-> **Last Updated:** 2026-04-14
+> **Version:** 1.0.0
+> **Last Updated:** 2026-12-20
 > **Language:** **English** | [한국어](ARCHITECTURE.kr.md)
 
 > **See also**: [ECOSYSTEM.md](ECOSYSTEM.md) for cross-project integration map, [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md) for code organization.
@@ -153,12 +153,13 @@ When messaging_system needs container functionality:
 
 ```cpp
 // messaging_system depends on container_system (NOT vice versa)
-#include <container/core/container.h>
+#include <kcenon/container/container.h>
 
 namespace messaging_system {
     // messaging_system uses container_system's types
-    void send_message(std::shared_ptr<container_module::value_container> container) {
-        auto serialized = container->serialize();
+    void send_message(std::shared_ptr<kcenon::container::value_container> container) {
+        auto serialized = container->serialize(
+            kcenon::container::value_container::serialization_format::binary);
         // ... send over network
     }
 }
@@ -187,28 +188,26 @@ These are **external** dependencies, not ecosystem dependencies. They:
 ```bash
 # Only requires common_system
 cmake -S . -B build \
-    -DENABLE_GRPC=OFF \
-    -DBUILD_TESTING=OFF \
-    -DBUILD_BENCHMARKS=OFF
+    -DBUILD_TESTS=OFF \
+    -DCONTAINER_BUILD_BENCHMARKS=OFF
 
 cmake --build build
 ```
 
-#### With gRPC Support
+#### Isolated gRPC Integration Subproject
 
 ```bash
-cmake -S . -B build \
-    -DENABLE_GRPC=ON
-
-cmake --build build
+# gRPC and Protobuf live in an isolated subproject
+cmake -S grpc -B build-grpc
+cmake --build build-grpc
 ```
 
 #### With Full Testing
 
 ```bash
 cmake -S . -B build \
-    -DBUILD_TESTING=ON \
-    -DBUILD_BENCHMARKS=ON
+    -DBUILD_TESTS=ON \
+    -DCONTAINER_BUILD_BENCHMARKS=ON
 
 cmake --build build
 ```
@@ -304,98 +303,19 @@ Memory safety and thread safety are enforced through modern C++ idioms:
 
 ### Layered Architecture
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│                    Application Layer                        │
-│  (Messaging Systems, Network Applications, Database Stores) │
-└──────────────────────┬──────────────────────────────────────┘
-                       │
-┌──────────────────────▼──────────────────────────────────────┐
-│                  Integration Layer                          │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐      │
-│  │  Messaging   │  │   Network    │  │  Database    │      │
-│  │ Integration  │  │ Integration  │  │ Integration  │      │
-│  └──────────────┘  └──────────────┘  └──────────────┘      │
-└──────────────────────┬──────────────────────────────────────┘
-                       │
-┌──────────────────────▼──────────────────────────────────────┐
-│               Serialization Layer                           │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐      │
-│  │    Binary    │  │     JSON     │  │     XML      │      │
-│  │  Serializer  │  │  Serializer  │  │  Serializer  │      │
-│  └──────────────┘  └──────────────┘  └──────────────┘      │
-└──────────────────────┬──────────────────────────────────────┘
-                       │
-┌──────────────────────▼──────────────────────────────────────┐
-│                  Advanced Layer                             │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐      │
-│  │   Variant    │  │ Thread-Safe  │  │     SIMD     │      │
-│  │    Value     │  │  Container   │  │  Processor   │      │
-│  └──────────────┘  └──────────────┘  └──────────────┘      │
-└──────────────────────┬──────────────────────────────────────┘
-                       │
-┌──────────────────────▼──────────────────────────────────────┐
-│                    Value Layer                              │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐      │
-│  │   Numeric    │  │    String    │  │  Container   │      │
-│  │    Values    │  │    Values    │  │    Values    │      │
-│  └──────────────┘  └──────────────┘  └──────────────┘      │
-│  ┌──────────────┐  ┌──────────────┐                        │
-│  │     Bool     │  │    Bytes     │                        │
-│  │    Values    │  │    Values    │                        │
-│  └──────────────┘  └──────────────┘                        │
-└──────────────────────┬──────────────────────────────────────┘
-                       │
-┌──────────────────────▼──────────────────────────────────────┐
-│                     Core Layer                              │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐      │
-│  │  Container   │  │     Value    │  │ Value Types  │      │
-│  │    Class     │  │   Interface  │  │   (Enum)     │      │
-│  └──────────────┘  └──────────────┘  └──────────────┘      │
-└─────────────────────────────────────────────────────────────┘
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./assets/diagrams/layered-architecture-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="./assets/diagrams/layered-architecture.svg">
+  <img src="./assets/diagrams/layered-architecture.svg" alt="container_system layered architecture from common_system Tier 0 to ecosystem consumers">
+</picture>
 
 ### Data Flow Architecture
 
-```
-┌─────────────┐
-│   Client    │
-│ Application │
-└──────┬──────┘
-       │ Create container
-       ▼
-┌─────────────┐
-│  Container  │◄──────────┐
-│   Factory   │           │
-└──────┬──────┘           │
-       │                  │
-       │ Add values       │ Nested
-       ▼                  │ containers
-┌─────────────┐           │
-│    Value    │───────────┘
-│   Factory   │
-└──────┬──────┘
-       │ Serialize
-       ▼
-┌─────────────┐     ┌─────────────┐
-│   Binary    │     │     JSON    │
-│ Serializer  │     │ Serializer  │
-└──────┬──────┘     └──────┬──────┘
-       │                   │
-       └─────────┬─────────┘
-                 ▼
-          ┌─────────────┐
-          │ Serialized  │
-          │    Data     │
-          └──────┬──────┘
-                 │
-       ┌─────────┴─────────┐
-       ▼                   ▼
-┌─────────────┐     ┌─────────────┐
-│   Network   │     │  Database   │
-│  Transport  │     │   Storage   │
-└─────────────┘     └─────────────┘
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./assets/diagrams/data-flow-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="./assets/diagrams/data-flow.svg">
+  <img src="./assets/diagrams/data-flow.svg" alt="Container construction, serialization, deserialization, and Result dispatch flow">
+</picture>
 
 ---
 
@@ -480,8 +400,8 @@ value (abstract base)
 | 9 | ullong_value | uint64_t | 8 bytes | "9" |
 | 10 | float_value | float | 4 bytes | "10" |
 | 11 | double_value | double | 8 bytes | "11" |
-| 12 | bytes_value | std::vector<uint8_t> | Variable | "12" |
-| 13 | string_value | std::string | Variable | "13" |
+| 12 | string_value | std::string | Variable | "12" |
+| 13 | bytes_value | std::vector<uint8_t> | Variable | "13" |
 | 14 | container_value | std::shared_ptr | Variable | "14" |
 | 15 | array_value | std::vector<optimized_value> | Variable | "15" |
 
@@ -594,37 +514,11 @@ class simd_processor {
 
 ## Integration Architecture
 
-### Ecosystem Integration Diagram
+### Ecosystem Integration Overview
 
-```
-┌───────────────────────────────────────────────────────────┐
-│                    utilities_module                       │
-│  (String conversion, system utilities, platform support)  │
-└─────────────────────────┬─────────────────────────────────┘
-                          │ Foundation dependency
-                          ▼
-┌───────────────────────────────────────────────────────────┐
-│                  container_system (Core)                  │
-│  • Type-safe containers                                   │
-│  • 16 value types                                         │
-│  • SIMD optimizations                                     │
-│  • Binary/JSON/XML serialization                          │
-└────┬──────────────┬──────────────┬────────────────┬───────┘
-     │              │              │                │
-     ▼              ▼              ▼                ▼
-┌─────────┐  ┌──────────┐  ┌──────────┐  ┌──────────────┐
-│messaging│  │ network  │  │ database │  │common_system │
-│ _system │  │ _system  │  │ _system  │  │ (Result<T>)  │
-└─────────┘  └──────────┘  └──────────┘  └──────────────┘
-     │              │              │                │
-     └──────────────┴──────────────┴────────────────┘
-                          │
-                          ▼
-                 ┌────────────────┐
-                 │  Application   │
-                 │     Layer      │
-                 └────────────────┘
-```
+`container_system` depends solely on `common_system` (Tier 0) for shared `Result<T>` and error classification primitives, and supplies serialization and structured containers to upper-tier ecosystem libraries (`messaging_system`, `file_trans_system`, `pacs_system`, and optional `database_system` integration).
+
+See [Ecosystem Dependencies](#ecosystem-dependencies) for the full 14-repository dependency diagram.
 
 ### Integration Points
 
@@ -667,16 +561,17 @@ class simd_processor {
 #### 4. common_system Integration
 
 **Result<T> Pattern:**
-- Error code range: -400 to -499
-- Adapter pattern for external API
-- Monadic error composition
+- Reserved `container_system` error code range: `[-499, -400]`
+- Adapter pattern via `<kcenon/container/result_integration.h>`
+- Monadic error composition with `kcenon::common::Result<T>` and `VoidResult`
 
-**Error Categories:**
-- Serialization errors: -400 to -409
-- Deserialization errors: -410 to -419
-- Validation errors: -420 to -429
-- Type conversion errors: -430 to -439
-- SIMD operation errors: -440 to -449
+**Error Categories (`<kcenon/container/error_codes.h>` & `<kcenon/container/schema.h>`):**
+- Value operations: `-400` to `-409` (`type_mismatch = -400`, `invalid_value = -401`, `key_not_found = -402`, etc.)
+- Validation errors: `-410` to `-419` (`schema_validation_failed = -410`, etc.)
+- Serialization errors: `-420` to `-429` (`serialization_failed = -420`, `deserialization_failed = -421`, `invalid_format = -422`, etc.)
+- Resource errors: `-430` to `-439` (`memory_allocation_failed = -430`, `file_not_found = -431`, `file_read_error = -432`, `file_write_error = -433`, etc.)
+- Thread safety errors: `-440` to `-449` (`lock_acquisition_failed = -440`, `concurrent_modification = -441`, `lock_timeout = -442`)
+- Schema validation (`validation_codes`): `-450` to `-459` (`missing_required = -450`, etc.)
 
 ---
 
@@ -758,27 +653,7 @@ The container system achieved the highest RAII score in the entire ecosystem and
 
 ### Memory Pooling
 
-**Pool Architecture:**
-```
-┌─────────────────────────────────────────────┐
-│            Memory Pool Manager              │
-├─────────────────────────────────────────────┤
-│  Small Object Pool (< 64 bytes)             │
-│  ├── Free list (lock-free)                  │
-│  ├── Thread-local caches                    │
-│  └── Batch allocation                       │
-├─────────────────────────────────────────────┤
-│  Medium Object Pool (64-1024 bytes)         │
-│  ├── Size-class segregation                 │
-│  ├── Buddy allocator                        │
-│  └── Coalescing on free                     │
-├─────────────────────────────────────────────┤
-│  Large Object Pool (> 1024 bytes)           │
-│  ├── Direct malloc/free                     │
-│  ├── Alignment guaranteed                   │
-│  └── Statistics tracking                    │
-└─────────────────────────────────────────────┘
-```
+`pool_allocator` routes small (`<= 64 B`) and medium (`65-256 B`) allocations to 16 process-lifetime `shard_pair` `fixed_block_pool` instances, falling back to `::operator new` for allocations `> 256 B`. See [MEMORY_MANAGEMENT.md](advanced/MEMORY_MANAGEMENT.md) for the sharded pool diagram and details.
 
 ---
 
@@ -841,45 +716,16 @@ The container system achieved the highest RAII score in the entire ecosystem and
 
 ### Binary Serialization Format
 
-**Binary Layout (Version 1.0):**
-```
-┌─────────────────────────────────────────────┐
-│  Header (4 bytes)                           │
-│  ├── Magic number (2 bytes): 0x434F ("CO") │
-│  ├── Version (1 byte): 0x01                 │
-│  └── Flags (1 byte)                         │
-├─────────────────────────────────────────────┤
-│  Container Header (variable)                │
-│  ├── Source ID length (2 bytes)             │
-│  ├── Source ID (variable)                   │
-│  ├── Source Sub-ID length (2 bytes)         │
-│  ├── Source Sub-ID (variable)               │
-│  ├── Target ID length (2 bytes)             │
-│  ├── Target ID (variable)                   │
-│  ├── Target Sub-ID length (2 bytes)         │
-│  ├── Target Sub-ID (variable)               │
-│  ├── Message Type length (2 bytes)          │
-│  └── Message Type (variable)                │
-├─────────────────────────────────────────────┤
-│  Value Count (4 bytes)                      │
-├─────────────────────────────────────────────┤
-│  Values (repeated)                          │
-│  ├── Key length (2 bytes)                   │
-│  ├── Key (variable)                         │
-│  ├── Type (1 byte)                          │
-│  ├── Value length (4 bytes)                 │
-│  └── Value data (variable)                  │
-├─────────────────────────────────────────────┤
-│  Footer (optional)                          │
-│  └── CRC32 checksum (4 bytes)               │
-└─────────────────────────────────────────────┘
-```
+`binary_serializer` and `value_container::append_datas_unlocked()` emit the tagged `@header` / `@data` wire representation:
 
-**Optimizations:**
-- Varint encoding for small integers
-- String interning for repeated keys
-- Delta encoding for numeric arrays
-- LZ4 compression for large values (optional)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./assets/diagrams/binary-wire-format-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="./assets/diagrams/binary-wire-format.svg">
+  <img src="./assets/diagrams/binary-wire-format.svg" alt="container_system custom binary wire format layout">
+</picture>
+
+- Header fields `[1]..[4]` (`target_id`, `target_sub_id`, `source_id`, `source_sub_id`) are included when `message_type != "data_container"`, followed by `[5,<message_type>]` and `[6,<version>]`.
+- Data entries follow as `[<name>,<type_id>,<value_text>];` inside `@data={{...}};`, where `<type_id>` is `"0"`..`"15"` from `value_types.h`.
 
 ### JSON Serialization Format
 
@@ -1084,15 +930,16 @@ public:
 - Explicit error propagation
 - Monadic composition support
 
-**Error Code Allocation:**
+**Error Code Allocation (`kcenon::container::error_codes`):**
 ```cpp
-namespace container_errors {
-    constexpr int SERIALIZATION_FAILED = -400;
-    constexpr int DESERIALIZATION_FAILED = -410;
-    constexpr int VALIDATION_FAILED = -420;
-    constexpr int TYPE_CONVERSION_FAILED = -430;
-    constexpr int SIMD_OPERATION_FAILED = -440;
+namespace kcenon::container::error_codes {
+    constexpr int type_mismatch = -400;             // Value operations (-400..-409)
+    constexpr int schema_validation_failed = -410;  // Validation (-410..-419)
+    constexpr int serialization_failed = -420;      // Serialization (-420..-429)
+    constexpr int memory_allocation_failed = -430;  // Resource (-430..-439)
+    constexpr int lock_acquisition_failed = -440;   // Thread safety (-440..-449)
 }
+// Schema field validation codes occupy -450..-459 in validation_codes (schema.h).
 ```
 
 ---
@@ -1272,35 +1119,27 @@ $ ./build/bin/test_long_range_checking
 
 ### References
 
-- Policy Document: `CONTAINER_SYSTEMS_UNIFIED_LONG_POLICY.md`
-- Implementation: `container_system/values/numeric_value.{h,tpp}`
-- Tests: `container_system/tests/test_long_range_checking.cpp`
-- Progress: `LONG_TYPE_POLICY_IMPLEMENTATION_PROGRESS.md`
+- Header contract: [value_types.h](../include/kcenon/container/value_types.h)
+- Error codes: [error_codes.h](../include/kcenon/container/error_codes.h)
+- Tests: [test_long_range_checking.cpp](../tests/test_long_range_checking.cpp)
 
 ---
 
 ## Ecosystem Dependencies
 
-container_system sits at **Tier 1** in the kcenon ecosystem, providing data serialization.
+`container_system` sits at **Tier 1** in the 14-repository kcenon ecosystem, providing data serialization.
 
-```mermaid
-graph TD
-    A[common_system] --> B[thread_system]
-    A --> C[container_system]
-    B --> D[logger_system]
-    B --> E[monitoring_system]
-    D --> F[database_system]
-    E --> F
-    F --> G[network_system]
-    G --> H[pacs_system]
-
-    style C fill:#f9f,stroke:#333,stroke-width:3px
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./assets/diagrams/ecosystem-self-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="./assets/diagrams/ecosystem-self.svg">
+  <img src="./assets/diagrams/ecosystem-self.svg" alt="kcenon 14-repository ecosystem topology highlighting container_system">
+</picture>
 
 > **Ecosystem reference**:
-> [common_system](https://github.com/kcenon/common_system) — Tier 0: Result&lt;T&gt; error handling
-> [network_system](https://github.com/kcenon/network_system) — Tier 4: Network payload serialization (consumer)
-> [database_system](https://github.com/kcenon/database_system) — Tier 3: Database record serialization (consumer)
+> [common_system](https://github.com/kcenon/common_system) — Tier 0: `Result<T>` error handling (only required dependency)
+> [database_system](https://github.com/kcenon/database_system) — Tier 3: Database record serialization (optional integration)
+> [messaging_system](https://github.com/kcenon/messaging_system) — Tier 5: Structured message payloads (consumer)
+> [file_trans_system](https://github.com/kcenon/file_trans_system) — Tier 5: Chunk transfer payloads (consumer)
 > [pacs_system](https://github.com/kcenon/pacs_system) — Tier 5: DICOM data serialization (consumer)
 
 ---
@@ -1308,7 +1147,7 @@ graph TD
 ## Conclusion
 
 The Container System architecture is designed for:
-- **High Performance**: SIMD, zero-copy, efficient memory management
+- **High Performance**: SIMD, zero-copy span views, efficient memory management
 - **Type Safety**: Compile-time checks, `std::variant`, strong typing
 - **Extensibility**: Factory, visitor, strategy patterns
 - **Integration**: Seamless ecosystem interoperability
@@ -1320,5 +1159,5 @@ This architecture serves as the foundation for all data serialization needs acro
 
 **Maintainer:** kcenon@naver.com
 **License:** Apache-2.0 WITH LLVM-exception
-**Version:** 0.1.0.0
-**Last Updated:** 2025-10-22
+**Version:** 1.0.0
+**Last Updated:** 2026-12-20

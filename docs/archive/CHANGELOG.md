@@ -3,14 +3,14 @@ doc_id: "CNT-PROJ-002"
 doc_title: "Changelog"
 doc_version: "1.0.1"
 doc_date: "2026-04-16"
-doc_status: "Released"
+doc_status: "Deprecated"
 project: "container_system"
 category: "PROJ"
 ---
 
 # Changelog
 
-> **SSOT**: This document is the single source of truth for **Changelog**.
+> **Deprecated / Archived**: This file under `docs/` has been superseded by the canonical root [CHANGELOG.md](../../CHANGELOG.md). Retained in `docs/archive/` for historical reference only.
 
 All notable changes to the Container System project will be documented in this file.
 

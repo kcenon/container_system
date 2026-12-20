@@ -42,12 +42,13 @@ cd build && ctest --output-on-failure
 ```
 
 Key CMake options:
-- `BUILD_WITH_COMMON_SYSTEM` (ON) — Mandatory common_system integration
+- `KCENON_WITH_COMMON_SYSTEM` / `BUILD_WITH_COMMON_SYSTEM` (ON) — Mandatory common_system integration
 - `BUILD_TESTS` (ON) — Unit tests (Google Test 1.17.0)
 - `ENABLE_MESSAGING_FEATURES` (ON) — Messaging optimizations
 - `CONTAINER_BUILD_BENCHMARKS` (OFF) — Benchmarks
 - `CONTAINER_USE_MEMORY_POOL` (ON) — Memory pool for small allocations
 - `CONTAINER_ENABLE_COROUTINES` (ON) — C++20 coroutine async API
+- `BUILD_DOCUMENTATION` (ON) — Doxygen documentation target (`container_system_docs` / `docs`)
 
 Presets: `default`, `debug`, `release`, `core-debug`, `core-release`, `asan`, `tsan`, `ubsan`, `ci`, `vcpkg`
 
@@ -79,12 +80,13 @@ Used as the data exchange format across the entire ecosystem.
 ## Dependencies
 
 **Required**: kcenon-common-system, C++20, CMake 3.20+
-**Dev/test**: Google Test 1.17.0, Google Benchmark 1.9.5
+**Dev/test**: Google Test 1.17.0, Google Benchmark 1.9.5, nlohmann_json 3.12.0 (test FetchContent fallback)
 **Optional**: gRPC 1.60.0 + protobuf 4.25.1 (isolated gRPC module only)
 
 ## Known Constraints
 
 - common_system is mandatory (`BUILD_WITH_COMMON_SYSTEM=OFF` triggers `FATAL_ERROR`)
+- `container_system` is defined as a `STATIC` target (`cmake/targets.cmake`); installed `find_package(container_system)` exports `container_system::container_system`, `container_system::container`, and `ContainerSystem::container` (`MessagingSystem::container` is build-tree only)
 - C++20 required (GCC 11+, Clang 14+, Apple Clang 14+, MSVC 2022+)
 - C++20 modules experimental (CMake 3.28+, Clang 16+/GCC 14+)
 - gRPC module isolated: separate build via `cmake -S grpc -B build-grpc`
