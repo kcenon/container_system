@@ -638,7 +638,7 @@ array->push_back(std::make_shared<int_value>("", 30));
 
 ## See Also
 
-- [Value Types Reference](VALUE_TYPES.md)
-- [Container Architecture](ARCHITECTURE.md)
-- [Wire Protocol Specification](WIRE_PROTOCOL.md)
-- [Cross-Language Guide](CROSS_LANGUAGE.md)
+- [API Reference](../API_REFERENCE.md)
+- [Container Architecture](../ARCHITECTURE.md)
+- [Binary Serialization Format](../ARCHITECTURE.md#binary-serialization-format)
+- [Long/ULong Type Policy and Cross-Language Compatibility](../ARCHITECTURE.md#longulong-type-policy-and-cross-language-compatibility)

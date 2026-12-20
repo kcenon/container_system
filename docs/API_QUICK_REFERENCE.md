@@ -1,3 +1,13 @@
+---
+doc_id: "CNT-API-003"
+doc_title: "container_system API Quick Reference"
+doc_version: "1.0.0"
+doc_date: "2026-12-20"
+doc_status: "Released"
+project: "container_system"
+category: "API"
+---
+
 # API Quick Reference -- container_system
 
 Cheat-sheet for the most common `container_system` APIs.

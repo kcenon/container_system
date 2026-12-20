@@ -13,8 +13,9 @@ category: "API"
 > **SSOT**: This document is the single source of truth for **container_system API 레퍼런스**.
 
 > **버전**: 1.0.0 (`vcpkg.json` 및 `CMakeLists.txt`와 일치)
-> **최종 업데이트**: 2026-04-14
-> **상태**: C++20 Concepts 통합 완료, variant_value_v2 마이그레이션 완료. Strategy 패턴을 적용한 통합 직렬화 API (이슈 #313, #314).
+> **최종 업데이트**: 2026-12-20
+> **언어**: [English](API_REFERENCE.md) | **한국어**
+> **상태**: C++20 Concepts 통합 완료, 통합 `value_container` / `optimized_value` 저장소, Strategy 패턴 직렬화(`serializer_factory`), `[-499, -400]` 에러 코드 적용.
 
 ## 목차
 
@@ -30,17 +31,20 @@ category: "API"
 
 ## 네임스페이스
 
-### `container_module`
+### `kcenon::container`
 
-container_system의 모든 공개 API는 이 네임스페이스에 포함됩니다.
+`container_system`의 모든 공개 API는 `kcenon::container` 네임스페이스에 포함됩니다(`<kcenon/container/fwd.h>`에 하위 호환용 `namespace container_module = kcenon::container;` 별칭 제공).
 
 **하위 네임스페이스**:
-- `container_module::concepts` - 타입 검증을 위한 C++20 concepts
+- `kcenon::container::concepts` - 타입 검증을 위한 C++20 concepts
+- `kcenon::container::async` - C++20 코루틴 비동기 API (`task<T>`, `generator<T>`, `async_container`)
+- `kcenon::container::error_codes` - 표준 `[-499, -400]` 에러 코드
+- `kcenon::container::validation_codes` - 스키마 검증 에러 코드 (`-450` ~ `-459`)
 
 **포함 항목**:
-- `variant_value_v2` - 차세대 Value 시스템 (권장)
-- `container` - 값 컨테이너
-- 직렬화 함수들
+- `value_container` (별칭 `message_buffer`) - 핵심 직렬화 컨테이너
+- `optimized_value` / `value_variant` / `value_store` - 16개 값 타입 강타입 저장소
+- `serializer_factory` / `serializer_strategy` - Binary, JSON, XML, MessagePack 코덱
 - 컴파일 타임 타입 검증을 위한 C++20 concepts
 
 ---
@@ -49,7 +53,7 @@ container_system의 모든 공개 API는 이 네임스페이스에 포함됩니�
 
 ### 개요
 
-**헤더**: `#include <container/core/concepts.h>`
+**헤더**: `#include <kcenon/container/concepts.h>`
 
 **설명**: container_system 타입 검증을 위한 C++20 concepts. SFINAE 기반 제약을 대체하여 명확한 오류 메시지와 함께 컴파일 타임 검증을 제공합니다.
 
@@ -70,8 +74,8 @@ concept Arithmetic = std::is_arithmetic_v<T>;
 
 **예시**:
 ```cpp
-#include <container/core/concepts.h>
-using namespace container_module::concepts;
+#include <kcenon/container/concepts.h>
+using namespace kcenon::container::concepts;
 
 template<Arithmetic T>
 value make_numeric_value(std::string_view name, T val);
@@ -93,8 +97,8 @@ concept TriviallyCopyable = std::is_trivially_copyable_v<T>;
 
 **예시**:
 ```cpp
-#include <container/core/concepts.h>
-using namespace container_module::concepts;
+#include <kcenon/container/concepts.h>
+using namespace kcenon::container::concepts;
 
 // SIMD 친화적 배치를 위한 simd_batch에서 사용 (Issue #328에서 typed_container에서 이름 변경)
 template<TriviallyCopyable TValue>
@@ -139,8 +143,8 @@ concept KeyValueCallback = std::invocable<F, const std::string&, const value&>;
 
 **예시**:
 ```cpp
-#include <container/core/concepts.h>
-using namespace container_module::concepts;
+#include <kcenon/container/concepts.h>
+using namespace kcenon::container::concepts;
 
 template<KeyValueCallback Func>
 void for_each(Func&& func) const;
@@ -172,7 +176,7 @@ container.for_each([](const std::string& key, const value& val) {
 
 ### 개요
 
-**헤더**: `#include <container/values/variant_value_v2.h>`
+**헤더**: `#include <kcenon/container/internal/value.h>`
 
 **설명**: 고성능 타입 안전 variant value 구현 (4.39배 성능 향상)
 
@@ -184,9 +188,9 @@ container.for_each([](const std::string& key, const value& val) {
 ### 생성 및 접근
 
 ```cpp
-#include <container/values/variant_value_v2.h>
+#include <kcenon/container/internal/value.h>
 
-using namespace container_module;
+using namespace kcenon::container;
 
 // 생성
 variant_value_v2 val_int(42);
@@ -276,16 +280,16 @@ void set(const T& value);
 
 ### container 클래스
 
-**헤더**: `#include <container/container.h>`
+**헤더**: `#include <kcenon/container/container.h>`
 
 **설명**: Key-Value 저장소
 
 #### 생성 및 사용
 
 ```cpp
-#include <container/container.h>
+#include <kcenon/container/container.h>
 
-using namespace container_module;
+using namespace kcenon::container;
 
 container c;
 
@@ -352,9 +356,9 @@ bool remove(const std::string& key);
 
 ### 개요
 
-**헤더**: `#include <container/internal/async/async.h>`
+**헤더**: `#include <kcenon/container/internal/async/async.h>`
 
-**네임스페이스**: `container_module::async`
+**네임스페이스**: `kcenon::container::async`
 
 **설명**: 논블로킹 컨테이너 연산을 위한 C++20 코루틴 기반 비동기 API.
 
@@ -419,8 +423,8 @@ task<T> make_exceptional_task(std::exception_ptr ex);
 #### 예시
 
 ```cpp
-#include <container/internal/async/async.h>
-using namespace container_module::async;
+#include <kcenon/container/internal/async/async.h>
+using namespace kcenon::container::async;
 
 task<int> compute() {
     co_return 42;
@@ -647,8 +651,8 @@ template<typename T>
 #### 예시
 
 ```cpp
-#include <container/internal/async/async.h>
-using namespace container_module::async;
+#include <kcenon/container/internal/async/async.h>
+using namespace kcenon::container::async;
 
 task<void> example() {
     // 생성 및 채우기
@@ -707,7 +711,7 @@ task<void> example() {
 
 ### thread_pool_executor
 
-**헤더**: `#include <container/internal/async/thread_pool_executor.h>`
+**헤더**: `#include <kcenon/container/internal/async/thread_pool_executor.h>`
 
 효율적인 비동기 태스크 실행을 위한 스레드 풀.
 
@@ -750,8 +754,8 @@ void stop();
 #### 예시
 
 ```cpp
-#include <container/internal/async/thread_pool_executor.h>
-using namespace container_module::async;
+#include <kcenon/container/internal/async/thread_pool_executor.h>
+using namespace kcenon::container::async;
 
 thread_pool_executor executor(4);
 
@@ -773,7 +777,7 @@ executor.spawn(async_work());
 ### 기능 감지
 
 ```cpp
-namespace container_module::async {
+namespace kcenon::container::async {
     inline constexpr bool has_coroutine_support = /* 코루틴 사용 가능 시 true */;
 }
 ```
@@ -793,114 +797,129 @@ namespace container_module::async {
 
 ### 개요
 
-**헤더**: `#include <container/core/container/error_codes.h>`
+**헤더**: `#include <kcenon/container/error_codes.h>` (`validation_codes`는 `<kcenon/container/schema.h>`)
 
-**설명**: container_system Result<T> 패턴을 위한 표준화된 에러 코드입니다. 에러 코드는 쉬운 식별과 처리를 위해 백의 자리 숫자로 카테고리가 구분됩니다.
+**설명**: `container_system`의 `kcenon::common::Result<T>` 통합을 위한 표준화된 음수 에러 코드입니다. `common_system`은 `container_system`용으로 `[-499, -400]` 대역을 예약하고 0 이상의 코드는 `Success` 또는 `Invalid`로 분류하므로, 모든 컨테이너 에러 코드는 음수이며 10단위 서브 대역으로 구성되어 `kcenon::common::error::get_category_name(code)`가 `"ContainerSystem"`으로 식별합니다.
 
-**네임스페이스**: `container_module::error_codes`
+**네임스페이스**: `kcenon::container::error_codes` 및 `kcenon::container::validation_codes`
 
 ### 에러 코드 카테고리
 
 | 카테고리 | 범위 | 설명 |
 |----------|------|------|
-| 값 연산 | 1xx (100-199) | 키/값 접근 및 수정 오류 |
-| 직렬화 | 2xx (200-299) | 데이터 형식 및 인코딩 오류 |
-| 검증 | 3xx (300-399) | 스키마 및 제약 검증 오류 |
-| 리소스 | 4xx (400-499) | 파일 및 메모리 리소스 오류 |
-| 스레드 안전성 | 5xx (500-599) | 동시성 및 락 오류 |
+| 값 연산 | -400 ~ -409 | 키/값 접근 및 수정 오류 |
+| 검증 | -410 ~ -419 | 스키마 및 제약 조건 검증 오류 |
+| 직렬화 | -420 ~ -429 | 데이터 형식 및 인코딩 오류 |
+| 리소스 | -430 ~ -439 | 메모리 할당 및 파일 I/O 리소스 오류 |
+| 스레드 안전성 | -440 ~ -449 | 동시성 및 락 오류 |
+| 스키마 검증 (`validation_codes`) | -450 ~ -459 | 필드 단위 스키마 검증 오류 (`<kcenon/container/schema.h>`) |
 
 ### 에러 코드 참조
 
-#### 값 연산 (1xx)
+#### 값 연산 (-400 ~ -409)
 
 | 코드 | 이름 | 설명 |
 |------|------|------|
-| 100 | `key_not_found` | 요청한 키가 컨테이너에 존재하지 않음 |
-| 101 | `type_mismatch` | 값 타입이 요청한 타입과 일치하지 않음 |
-| 102 | `value_out_of_range` | 숫자 값이 유효 범위를 벗어남 |
-| 103 | `invalid_value` | 연산에 유효하지 않은 값 |
-| 104 | `key_already_exists` | 고유 키가 필요한데 키가 이미 존재함 |
-| 105 | `empty_key` | 빈 키 이름이 제공됨 |
+| -400 | `type_mismatch` | 값 타입이 요청한 타입과 일치하지 않음 (`common_system::value_type_mismatch`와 정렬) |
+| -401 | `invalid_value` | 연산에 유효하지 않은 값 (`common_system::invalid_value_type`와 정렬) |
+| -402 | `key_not_found` | 요청한 키가 컨테이너에 존재하지 않음 |
+| -403 | `value_out_of_range` | 숫자 값이 유효 범위를 벗어남 |
+| -404 | `key_already_exists` | 고유 키가 필요한데 키가 이미 존재함 |
+| -405 | `empty_key` | 빈 키 이름이 제공됨 |
 
-#### 직렬화 (2xx)
-
-| 코드 | 이름 | 설명 |
-|------|------|------|
-| 200 | `serialization_failed` | 직렬화 연산 실패 |
-| 201 | `deserialization_failed` | 역직렬화 연산 실패 |
-| 202 | `invalid_format` | 데이터 형식이 유효하지 않거나 인식할 수 없음 |
-| 203 | `version_mismatch` | 데이터 버전이 예상 버전과 일치하지 않음 |
-| 204 | `corrupted_data` | 데이터가 손상되었거나 불완전함 |
-| 205 | `header_parse_failed` | 헤더 파싱 실패 |
-| 206 | `value_parse_failed` | 값 파싱 실패 |
-| 207 | `encoding_error` | 인코딩/디코딩 오류 (예: 유효하지 않은 UTF-8) |
-
-#### 검증 (3xx)
+#### 검증 (-410 ~ -419)
 
 | 코드 | 이름 | 설명 |
 |------|------|------|
-| 300 | `schema_validation_failed` | 스키마 검증 실패 |
-| 301 | `missing_required_field` | 필수 필드가 누락됨 |
-| 302 | `constraint_violated` | 제약 조건 위반 |
-| 303 | `type_constraint_violated` | 타입 제약 조건 불충족 |
-| 304 | `max_size_exceeded` | 최대 크기 초과 |
+| -410 | `schema_validation_failed` | 스키마 검증 실패 |
+| -411 | `missing_required_field` | 필수 필드가 누락됨 |
+| -412 | `constraint_violated` | 제약 조건 위반 |
+| -413 | `type_constraint_violated` | 타입 제약 조건 불충족 |
+| -414 | `max_size_exceeded` | 최대 크기 초과 |
 
-#### 리소스 (4xx)
-
-| 코드 | 이름 | 설명 |
-|------|------|------|
-| 400 | `memory_allocation_failed` | 메모리 할당 실패 |
-| 401 | `file_not_found` | 파일을 찾을 수 없음 |
-| 402 | `file_read_error` | 파일 읽기 오류 |
-| 403 | `file_write_error` | 파일 쓰기 오류 |
-| 404 | `permission_denied` | 권한 거부 |
-| 405 | `resource_exhausted` | 리소스 고갈 |
-| 406 | `io_error` | I/O 연산 실패 |
-
-#### 스레드 안전성 (5xx)
+#### 직렬화 (-420 ~ -429)
 
 | 코드 | 이름 | 설명 |
 |------|------|------|
-| 500 | `lock_acquisition_failed` | 락 획득 실패 |
-| 501 | `concurrent_modification` | 동시 수정 감지됨 |
-| 502 | `lock_timeout` | 데드락 감지 또는 타임아웃 |
+| -420 | `serialization_failed` | 직렬화 연산 실패 (`common_system::serialization_failed`와 정렬) |
+| -421 | `deserialization_failed` | 역직렬화 연산 실패 (`common_system::deserialization_failed`와 정렬) |
+| -422 | `invalid_format` | 데이터 형식이 유효하지 않거나 인식 불가 (`common_system::invalid_format`와 정렬) |
+| -423 | `version_mismatch` | 데이터 버전이 예상 버전과 일치하지 않음 |
+| -424 | `corrupted_data` | 데이터가 손상되었거나 불완전함 |
+| -425 | `header_parse_failed` | 헤더 파싱 실패 |
+| -426 | `value_parse_failed` | 값 파싱 실패 |
+| -427 | `encoding_error` | 인코딩/디코딩 오류 (예: 유효하지 않은 UTF-8) |
+
+#### 리소스 (-430 ~ -439)
+
+| 코드 | 이름 | 설명 |
+|------|------|------|
+| -430 | `memory_allocation_failed` | 메모리 할당 실패 |
+| -431 | `file_not_found` | 파일을 찾을 수 없음 |
+| -432 | `file_read_error` | 파일 읽기 오류 |
+| -433 | `file_write_error` | 파일 쓰기 오류 |
+| -434 | `permission_denied` | 권한 거부 |
+| -435 | `resource_exhausted` | 리소스 고갈 |
+| -436 | `io_error` | I/O 연산 실패 |
+
+#### 스레드 안전성 (-440 ~ -449)
+
+| 코드 | 이름 | 설명 |
+|------|------|------|
+| -440 | `lock_acquisition_failed` | 락 획득 실패 |
+| -441 | `concurrent_modification` | 동시 수정 감지됨 |
+| -442 | `lock_timeout` | 데드락 감지 또는 타임아웃 |
+
+#### 스키마 검증 (`validation_codes`, -450 ~ -459)
+
+| 코드 | 이름 | 설명 |
+|------|------|------|
+| -450 | `missing_required` | 필수 필드가 컨테이너에 없음 |
+| -451 | `type_mismatch` | 필드 타입이 스키마 정의와 불일치 |
+| -452 | `out_of_range` | 숫자 값이 지정된 범위를 벗어남 |
+| -453 | `invalid_length` | 문자열/바이트 길이가 지정 범위를 벗어남 |
+| -454 | `pattern_mismatch` | 문자열이 지정된 정규식 패턴과 불일치 |
+| -455 | `not_in_allowed_values` | 허용 값 목록에 없는 값 |
+| -456 | `custom_validation_failed` | 커스텀 검증기 실패 |
+| -457 | `nested_validation_failed` | 중첩 컨테이너 스키마 검증 실패 |
 
 ### 유틸리티 함수
 
 #### `get_message(int code)`
 
-에러 코드에 대한 사람이 읽을 수 있는 메시지를 반환합니다.
+에러 코드에 대한 사람이 읽을 수 있는 메시지를 반환합니다(`constexpr std::string_view`).
 
 ```cpp
-#include <container/core/container/error_codes.h>
+#include <kcenon/container/error_codes.h>
 
-using namespace container_module::error_codes;
+using namespace kcenon::container::error_codes;
 
 auto msg = get_message(key_not_found);  // "Key not found" 반환
-auto msg2 = get_message(999);           // "Unknown error" 반환
+auto msg2 = get_message(-999);          // "Unknown error" 반환
 ```
 
 #### `get_category(int code)`
 
-에러 코드의 카테고리 이름을 반환합니다.
+에러 코드의 카테고리 이름을 반환합니다(`constexpr std::string_view`).
 
 ```cpp
-auto cat = get_category(100);   // "value_operation" 반환
-auto cat2 = get_category(200);  // "serialization" 반환
-auto cat3 = get_category(300);  // "validation" 반환
-auto cat4 = get_category(400);  // "resource" 반환
-auto cat5 = get_category(500);  // "thread_safety" 반환
+auto cat = get_category(-402);   // "value_operation" 반환
+auto cat2 = get_category(-410);  // "validation" 반환
+auto cat3 = get_category(-420);  // "serialization" 반환
+auto cat4 = get_category(-430);  // "resource" 반환
+auto cat5 = get_category(-440);  // "thread_safety" 반환
 ```
 
 #### 카테고리 확인 함수
 
 ```cpp
-// 에러가 특정 카테고리에 속하는지 확인
-bool is_value_error(int code);         // 1xx 범위인지 확인
-bool is_serialization_error(int code); // 2xx 범위인지 확인
-bool is_validation_error(int code);    // 3xx 범위인지 확인
-bool is_resource_error(int code);      // 4xx 범위인지 확인
-bool is_thread_error(int code);        // 5xx 범위인지 확인
+// 에러가 특정 10단위 음수 서브 대역에 속하는지 확인
+constexpr bool is_category(int code, int category_base) noexcept;
+constexpr bool is_value_error(int code) noexcept;         // [-409, -400]
+constexpr bool is_validation_error(int code) noexcept;    // [-419, -410]
+constexpr bool is_serialization_error(int code) noexcept; // [-429, -420]
+constexpr bool is_resource_error(int code) noexcept;      // [-439, -430]
+constexpr bool is_thread_error(int code) noexcept;        // [-449, -440]
 
 // 사용 예시
 if (is_resource_error(err.code)) {
@@ -920,31 +939,31 @@ auto msg = make_message(file_not_found, "/path/to/file.txt");
 ### 사용 예시
 
 ```cpp
-#include <container/core/container/error_codes.h>
+#include <kcenon/container/container.h>
+#include <kcenon/container/error_codes.h>
 
-using namespace container_module;
-using namespace container_module::error_codes;
+using namespace kcenon::container;
+using namespace kcenon::container::error_codes;
 
-Result<int> get_value(const value_container& c, std::string_view key) {
-    auto val = c.get_value(key);
-    if (!val) {
-        return error(error_info{
+kcenon::common::Result<std::string> read_username(const value_container& c) {
+    auto res = c.get<std::string>("username");
+    if (!res.is_ok()) {
+        return kcenon::common::make_error<std::string>(
             key_not_found,
-            make_message(key_not_found, key),
-            "container_system"
-        });
+            make_message(key_not_found, "username"),
+            "container_system");
     }
-    // 값 처리...
+    return res;
 }
 
 // 에러 처리
-auto result = get_value(container, "user_id");
-if (!result) {
+auto result = read_username(container);
+if (!result.is_ok()) {
     const auto& err = result.error();
     if (is_value_error(err.code)) {
-        // 값 관련 에러 처리
+        // 값 관련 에러 처리 (-400 ~ -409)
     } else if (is_resource_error(err.code)) {
-        // 리소스 관련 에러 처리
+        // 리소스 관련 에러 처리 (-430 ~ -439)
     }
 }
 ```
@@ -953,33 +972,29 @@ if (!result) {
 
 ## 직렬화/역직렬화
 
-### JSON 직렬화
+### 통합 직렬화 API
 
 ```cpp
-#include <container/serialization.h>
+#include <kcenon/container/container.h>
 
-using namespace container_module;
+using namespace kcenon::container;
 
-container c;
-c.add("name", variant_value_v2("Alice"));
-c.add("age", variant_value_v2(30));
+auto c = std::make_shared<value_container>();
+c->set("name", std::string("Alice")).set("age", 30);
 
-// JSON으로 직렬화
-std::string json = serialize_to_json(c);
-// {"name":"Alice","age":30}
+// JSON 문자열 직렬화
+auto json = c->serialize_string(value_container::serialization_format::json);
 
-// JSON에서 역직렬화
-container c2 = deserialize_from_json(json);
-```
+// Binary / MessagePack / XML 바이트 직렬화
+auto binary = c->serialize(value_container::serialization_format::binary);
+auto msgpack = c->serialize(value_container::serialization_format::msgpack);
 
-### 바이너리 직렬화
-
-```cpp
-// 바이너리로 직렬화
-std::vector<uint8_t> binary = serialize_to_binary(c);
-
-// 바이너리에서 역직렬화
-container c2 = deserialize_from_binary(binary);
+// 포맷 자동 감지 역직렬화
+auto c2 = std::make_shared<value_container>();
+if (binary.is_ok()) {
+    auto ok = c2->deserialize(binary.value());
+    (void)ok;
+}
 ```
 
 ---
@@ -1038,20 +1053,25 @@ int i = val_new.get<int>();
   - 타입 검증을 위한 C++20 concepts 통합
   - SFINAE 기반 제약을 명확한 오류 메시지로 대체
   - `core/concepts.h`에 18개 concepts 추가
-- **Phase 2**: 🔄 진행 중
-  - 핵심 컨테이너 마이그레이션
-  - 팩토리 함수 구현
-- **Phase 3-5**: ⏳ 대기 중
+- **Phase 2**: ✅ 완료
+  - 핵심 컨테이너를 variant_value로 마이그레이션 완료
+  - 팩토리 함수 및 통합 직렬화 API 구현 (#286)
+- **Phase 3**: ✅ 완료
+  - 직렬화 Strategy 패턴 (`serializer_strategy`, `serializer_factory`)
+  - Binary, JSON, XML, MessagePack 직렬화기 구현 및 스키마 검증 역직렬화 (#249)
+- **Phase 4**: ✅ 완료
+  - C++20 코루틴 비동기 지원, STL 이터레이터, 레거시 API 제거 (`v1.0.0`)
 
 ### 권장사항
 
-- **새 코드**: variant_value_v2 사용 (권장)
-- **기존 코드**: 점진적 마이그레이션 (MIGRATION_GUIDE 참조)
+- **새 코드**: Result 기반 API와 함께 `value_container` (별칭 `message_buffer`) 사용
+- **기존 코드**: 업그레이드 경로는 [MIGRATION_GUIDE](advanced/VARIANT_VALUE_V2_MIGRATION_GUIDE.md) 참조
 - **타입 제약**: 컴파일 타임 검증을 위해 C++20 concepts 사용
+- **직렬화**: 통합 API `serialize(serialization_format)` / `serialize_string(serialization_format)` 사용
 
 ---
 
 **작성일**: 2025-11-21
-**수정일**: 2025-12-10
-**버전**: 0.2.1
+**수정일**: 2026-12-20
+**버전**: 1.0.0
 **관리자**: kcenon@naver.com

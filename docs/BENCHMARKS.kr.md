@@ -14,8 +14,8 @@ category: "PERF"
 
 **언어:** [English](BENCHMARKS.md) | **한국어**
 
-**최종 업데이트**: 2025-11-28
-**플랫폼**: Apple M1 (8코어, ARM NEON), macOS, Apple Clang 17.0
+**최종 업데이트**: 2026-12-20
+**플랫폼**: Apple M1 (8코어, ARM NEON), macOS 26.1, Apple Clang 17.0
 **빌드**: Release 모드, `-O3` 최적화
 
 ---
@@ -69,8 +69,12 @@ category: "PERF"
 |---------|----------------|---------------|
 | `null_value` | 5,000,000 | 200 |
 | `bool_value` | 4,800,000 | 208 |
-| `int32_value` | 4,500,000 | 222 |
-| `int64_value` | 4,400,000 | 227 |
+| `short_value` | 4,700,000 | 213 |
+| `ushort_value` | 4,600,000 | 217 |
+| `int_value` | 4,500,000 | 222 |
+| `uint_value` | 4,450,000 | 225 |
+| `long_value` | 4,400,000 | 227 |
+| `llong_value` | 4,400,000 | 227 |
 | `float_value` | 4,300,000 | 233 |
 | `double_value` | 4,200,000 | 238 |
 
@@ -162,8 +166,8 @@ category: "PERF"
 
 | 연산 | 1 스레드 | 4 스레드 | 8 스레드 | 확장성 |
 |------|----------|----------|----------|--------|
-| `get_value()` | 8.0M/s | 31.2M/s | 60.0M/s | 7.5x |
-| `serialize()` | 1.8M/s | 6.8M/s | 12.0M/s | 6.7x |
+| `get()` | 8.0M/s | 31.2M/s | 60.0M/s | 7.5x |
+| `serialize(binary)` | 1.8M/s | 6.8M/s | 12.0M/s | 6.7x |
 
 ### 스레드 안전 컨테이너 성능
 
@@ -188,23 +192,32 @@ category: "PERF"
 
 ## 성능 최적화 권장사항
 
-1. **컨테이너 사전 할당**: 알려진 크기에 `reserve_values()` 사용
-   - **영향**: 15-25% 빠른 삽입
+1. **인덱스 저장소 사용**: O(1) 키 조회가 필요한 경우 `recommended_container` (`indexed_storage_policy`) 사용
+   - **영향**: 대규모 키-값 집합에서 조회 속도 향상
 
-2. **Binary 직렬화 사용**: 성능 중요 경로에
+2. **Binary 직렬화 사용**: 성능 중요 경로에 `serialize(serialization_format::binary)` 사용
    - **영향**: JSON보다 2배, XML보다 2.5배 빠름
 
-3. **SIMD 활용**: 숫자 배열 처리에
+3. **SIMD 활용**: 숫자 배열 처리에 `simd_processor` / `simd_batch` 사용
    - **영향**: 지원 플랫폼에서 2.5-3.2배 속도 향상
 
-4. **배치 연산**: 여러 값을 한 번에 설정
+4. **배치 연산**: `set_all()` 또는 `bulk_insert()`로 여러 값을 한 번에 설정
    - **영향**: 개별 추가보다 20-30% 빠름
 
-5. **이동 시맨틱 사용**: 큰 문자열/데이터에
+5. **이동 시맨틱 사용**: 큰 문자열/데이터에 `set(key, std::move(val))` 사용
    - **영향**: 제로 카피, 4.2M ops/s
 
 6. **깊은 중첩 피하기**: 데이터 구조 평탄화
    - **영향**: 직렬화 최대 10배 빠름
+
+---
+
+## 지속적 성능 모니터링
+
+최신 자동 업데이트 성능 메트릭은 다음 문서를 참조하세요:
+- [BASELINE.kr.md](performance/BASELINE.kr.md) - 최신 베이스라인 측정값
+- [MEMORY_POOL_PERFORMANCE.md](performance/MEMORY_POOL_PERFORMANCE.md) - 메모리 풀 벤치마크
+- [PERFORMANCE.kr.md](performance/PERFORMANCE.kr.md) - SIMD 최적화 가이드
 
 ---
 
@@ -219,9 +232,5 @@ category: "PERF"
 
 ---
 
-**최종 업데이트**: 2025-11-28
-**버전**: 0.1.0
-
----
-
-Made with ❤️ by 🍀☀🌕🌥 🌊
+**최종 업데이트**: 2026-12-20
+**버전**: 1.0.0

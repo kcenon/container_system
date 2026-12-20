@@ -20,8 +20,8 @@ category: "PROJ"
 | Document | Version |
 |----------|---------|
 | IEC 62304 Reference | &sect;8.1.2 Software items from SOUP |
-| Last Reviewed | 2026-03-10 |
-| container_system Version | 2.0.0 |
+| Last Reviewed | 2026-12-20 |
+| container_system Version | 1.0.0 |
 
 ---
 
@@ -50,9 +50,10 @@ module deliverables that are not built by the root `CMakeLists.txt`.
 
 | ID | Name | Manufacturer | Version | License | Usage | Safety Class | Known Anomalies |
 |----|------|-------------|---------|---------|-------|-------------|-----------------|
-| SOUP-002 | [fmt](https://github.com/fmtlib/fmt) | Victor Zverovich | 10.0.0+ | MIT | String formatting fallback for compilers without `std::format` (`fmt-support` feature) | A | None |
 | SOUP-003 | [gRPC](https://grpc.io/) | Google / CNCF | 1.60.0 | Apache-2.0 | RPC transport and generated service bindings for the isolated `grpc/` integration module | B | None |
 | SOUP-004 | [Protocol Buffers](https://protobuf.dev/) | Google | 4.25.1 | BSD-3-Clause | Message serialization and code generation for the isolated `grpc/` integration module | B | None |
+
+> Note: String formatting uses C++20 `std::format` with `std::ostringstream` fallback (no external `fmt` dependency).
 
 ---
 
@@ -92,17 +93,14 @@ version constraints:
     { "name": "benchmark", "version": "1.9.5" }
   ],
   "features": {
-    "fmt-support": {
-      "dependencies": [
-        {
-          "name": "fmt",
-          "version>=": "10.0.0"
-        }
-      ]
-    }
+    "testing": { "dependencies": [{ "name": "gtest", "features": ["gmock"] }, { "name": "benchmark" }] },
+    "samples": { "dependencies": [] },
+    "docs": { "dependencies": [] }
   }
 }
 ```
+
+Test builds in `tests/CMakeLists.txt` additionally resolve `nlohmann_json` via `find_package(nlohmann_json QUIET)` with a SHA256-pinned `FetchContent` fallback to `v3.12.0` (`PRIVATE` to the build, not exported).
 
 The vcpkg baseline is locked in `vcpkg-configuration.json` to ensure reproducible builds.
 

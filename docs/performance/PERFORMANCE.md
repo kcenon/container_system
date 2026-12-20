@@ -202,10 +202,10 @@ Real-time Processing: 99.8% on-time delivery
 
 ## 📝 **Performance Testing Results Archive**
 
-- **Latest Report**: [performance_report.json](benchmarks/performance_report.json)
-- **Historical Data**: [performance_history/](benchmarks/performance_history/)
-- **Raw Benchmarks**: [raw_data/](benchmarks/raw_data/)
-- **Comparative Analysis**: [comparisons/](benchmarks/comparisons/)
+- **Baseline Metrics**: [BASELINE.md](BASELINE.md)
+- **Benchmark Suite**: [benchmarks/README.md](../../benchmarks/README.md)
+- **Archived CI Baselines**: [benchmarks/baselines/](../../benchmarks/baselines/)
+- **Memory Pool Benchmarks**: [MEMORY_POOL_PERFORMANCE.md](MEMORY_POOL_PERFORMANCE.md)
 
 ---
 

@@ -254,7 +254,7 @@ container_system_messaging/      # Messaging extension
 
 <!-- TODO: IMPROVEMENT_PLAN.md is no longer present in the repo; link removed pending replacement. -->
 - [value_store.h](../../include/kcenon/container/value_store.h) - Value store interface
-- [message_container.h](../../messaging/message_container.h) - Message container interface
+- [message_container.h](../../include/kcenon/container/messaging/message_container.h) - Message container interface
 <!-- TODO: SYSTEM_ANALYSIS_SUMMARY.md is no longer present in the repo; link removed pending replacement. -->
 
 ## Questions?

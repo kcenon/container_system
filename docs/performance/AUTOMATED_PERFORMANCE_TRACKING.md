@@ -434,8 +434,8 @@ except json.JSONDecodeError as e:
 
 - [Google Benchmark Documentation](https://github.com/google/benchmark)
 - [GitHub Actions Workflow Syntax](https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions)
-- [Memory Pool Implementation](../internal/memory_pool.h)
-- [Benchmark Tests](../tests/memory_pool_benchmark.cpp)
+- [Memory Pool Implementation](../../include/kcenon/container/internal/memory_pool.h)
+- [Benchmark Tests](../../tests/memory_pool_benchmark.cpp)
 
 ---
 
