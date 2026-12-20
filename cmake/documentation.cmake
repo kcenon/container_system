@@ -1,24 +1,29 @@
 # documentation.cmake - Doxygen target wiring
 #
 # Looks for Doxygen and registers a `container_system_docs` target plus a
-# convenience `docs` alias. Invocation is gated on Doxygen being installed
-# locally; absence is non-fatal.
+# convenience `docs` alias when BUILD_DOCUMENTATION is enabled. Invocation is
+# gated on Doxygen being installed locally; absence is non-fatal.
 #
 # Input list mirrors the canonical layout used by the standalone Doxyfile:
 # public headers live under include/kcenon/container/ and implementations
-# under src/. Free-form documentation pages live under docs/*.dox.
+# under src/. Free-form documentation pages live under docs/*.dox, with
+# docs/mainpage.dox providing the @mainpage landing page.
+
+if(NOT BUILD_DOCUMENTATION)
+    return()
+endif()
 
 # Find Doxygen for documentation generation
 find_package(Doxygen)
 if(DOXYGEN_FOUND)
     # Configure Doxygen settings
     set(DOXYGEN_PROJECT_NAME "Container System")
+    set(DOXYGEN_PROJECT_NUMBER "${PROJECT_VERSION}")
     set(DOXYGEN_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/documents)
     set(DOXYGEN_EXTRACT_ALL YES)
     set(DOXYGEN_EXTRACT_PRIVATE YES)
     set(DOXYGEN_GENERATE_HTML YES)
     set(DOXYGEN_GENERATE_LATEX NO)
-    set(DOXYGEN_USE_MDFILE_AS_MAINPAGE README.md)
     set(DOXYGEN_MARKDOWN_SUPPORT YES)
     set(DOXYGEN_BUILTIN_STL_SUPPORT YES)
     set(DOXYGEN_HAVE_DOT YES)
@@ -28,13 +33,12 @@ if(DOXYGEN_FOUND)
     # Input files and directories.
     # Restrict to the canonical source roots so generated docs do not pick up
     # build artifacts or unrelated repo metadata. The standalone Doxyfile uses
-    # the same set of inputs.
+    # the same set of inputs (with docs/mainpage.dox supplying @mainpage).
     set(DOXYGEN_INPUT
         ${CMAKE_CURRENT_SOURCE_DIR}/include/kcenon/container
         ${CMAKE_CURRENT_SOURCE_DIR}/src
         ${CMAKE_CURRENT_SOURCE_DIR}/examples
         ${CMAKE_CURRENT_SOURCE_DIR}/utilities
-        ${CMAKE_CURRENT_SOURCE_DIR}/README.md
         ${CMAKE_CURRENT_SOURCE_DIR}/docs/mainpage.dox
         ${CMAKE_CURRENT_SOURCE_DIR}/docs/tutorial_containers.dox
         ${CMAKE_CURRENT_SOURCE_DIR}/docs/tutorial_serialization.dox

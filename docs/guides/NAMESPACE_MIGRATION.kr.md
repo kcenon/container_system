@@ -188,7 +188,7 @@ A: 아니요. 새 네임스페이스와 인클루드 경로는 v2.0부터만 사
 
 - [일반 마이그레이션 가이드](MIGRATION.md) - messaging_system에서 마이그레이션
 - [API 레퍼런스](../API_REFERENCE.kr.md) - 전체 API 문서
-- [변경 로그](../CHANGELOG.kr.md) - 버전 이력 및 변경 사항
+- [변경 로그](../../CHANGELOG.md) - 버전 이력 및 변경 사항
 
 ---
 

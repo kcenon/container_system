@@ -12,20 +12,27 @@
 
 ## Overview
 
-`container_system` is a C++20 type-safe, serializable data container library in the [kcenon](https://github.com/kcenon) ecosystem. It provides strongly typed key-value storage across 16 value types, pluggable serialization formats (Binary, JSON, XML, MessagePack) with format auto-detection, auto-detected SIMD batch processing (ARM NEON / x86 AVX2), RCU-backed concurrent reads, and C++20 coroutine support.
+`container_system` is a C++20 type-safe, serializable data container library in the
+[kcenon](https://github.com/kcenon) ecosystem. It provides strongly typed key-value
+storage across 16 value types, pluggable serialization codecs (Binary, JSON, XML,
+MessagePack) with format auto-detection, architecture-detected SIMD batch operations
+(ARM NEON / x86 AVX2), RCU-backed concurrent reads, and C++20 coroutine support.
 
-Benchmarks and measurement methodology are maintained separately in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+See the [documentation registry](docs/README.md) for all guides and [Doxygen API docs](https://kcenon.github.io/container_system/).
 
-## Key Features
+## Architecture
 
-- **16 Value Types** (`include/kcenon/container/value_types.h`): `null_value`, `bool_value`, `short_value`, `ushort_value`, `int_value`, `uint_value`, `long_value`, `ulong_value`, `llong_value`, `ullong_value`, `float_value`, `double_value`, `string_value`, `bytes_value`, `container_value`, `array_value`.
-- **Multiple Serialization Formats**: Binary, JSON, XML, and MessagePack via `value_container::serialize()`, `serialize_string()`, `deserialize()`, and `detect_format()`, with bounded deserialization depth (`#574`).
-- **Unified `Result<T>` Error Handling**: Integrates with `kcenon::common::Result<T>` and `VoidResult` (`common_system`).
-- **Concurrency & Memory Optimization**: Synchronized write wrapper (`thread_safe_container`), RCU-based lock-free reads (`rcu_value`, `epoch_manager`), custom `memory_pool` / `pool_allocator`, and non-owning span views (`get(key, as_view)`).
-- **C++20 Modules (Experimental)**: Optional `kcenon::container_modules` target (`CONTAINER_BUILD_MODULES=ON`, CMake 3.28+).
-- **Isolated gRPC Subproject**: An optional standalone `grpc/` subproject (not built by the root `CMakeLists.txt`) uses gRPC 1.60.0 and protobuf 4.25.1.
+`value_container` (aliased as `message_buffer`) stores typed `optimized_value` entries
+backed by `std::variant` across 16 `value_types` and routes serialization through
+`serializer_factory` strategies (`binary_serializer`, `json_serializer`,
+`xml_serializer`, `msgpack_serializer`). Error propagation maps into
+`kcenon::common::Result<T>` using the reserved `[-499, -400]` band in
+`<kcenon/container/error_codes.h>`.
 
-## Quick Start
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for layer diagrams, wire format
+specification, and RCU/EBR concurrency design.
+
+## Getting Started
 
 ### Requirements
 
@@ -35,9 +42,10 @@ Benchmarks and measurement methodology are maintained separately in [docs/BENCHM
 | CMake | 3.20+ | Yes | 3.28+ for C++20 modules |
 | [common_system](https://github.com/kcenon/common_system) | latest | Yes | Only required ecosystem dependency |
 
-### Installation via vcpkg
+### Installation via vcpkg & CMake
 
-Configure the [kcenon vcpkg registry](https://github.com/kcenon/vcpkg-registry) in `vcpkg-configuration.json`, then install:
+Configure the [kcenon vcpkg registry](https://github.com/kcenon/vcpkg-registry) in
+`vcpkg-configuration.json` and install `kcenon-container-system`:
 
 ```bash
 vcpkg install kcenon-container-system
@@ -50,7 +58,10 @@ find_package(container_system CONFIG REQUIRED)
 target_link_libraries(your_target PRIVATE container_system::container_system)
 ```
 
-Backward-compatible aliases `container_system::container`, `ContainerSystem::container`, and `MessagingSystem::container` are also exported.
+Installed `find_package(container_system)` exports `container_system::container_system`
+along with compatibility targets `container_system::container` and
+`ContainerSystem::container`. (`MessagingSystem::container` is a build-tree-only
+alias for in-repo submodule consumers and is not exported by `find_package`.)
 
 ### Building from Source
 
@@ -75,7 +86,6 @@ ctest --test-dir build --output-on-failure
 using namespace kcenon::container;
 
 int main() {
-    // Build a structured container
     auto container = messaging_container_builder()
         .source("trading_engine", "session_001")
         .target("risk_monitor", "main")
@@ -86,11 +96,9 @@ int main() {
         .optimize_for_speed()
         .build();
 
-    // Serialize to binary and JSON
     auto binary = container->serialize(value_container::serialization_format::binary);
     auto json = container->serialize_string(value_container::serialization_format::json);
 
-    // Deserialize with automatic format detection
     if (binary.is_ok()) {
         auto restored = std::make_shared<value_container>();
         if (restored->deserialize(binary.value()).is_ok()) {
@@ -103,34 +111,41 @@ int main() {
 }
 ```
 
-### Direct Value Container API
+See [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) and [docs/guides/QUICK_START.md](docs/guides/QUICK_START.md) for FetchContent, presets, and direct `value_container` recipes.
 
-```cpp
-#include <kcenon/container/container.h>
+## API Reference
 
-using namespace kcenon::container;
+Canonical headers live under `<kcenon/container/...>` (legacy `<container/...>` forwarding headers are deprecated):
 
-value_container c;
-c.set("id", int64_t{12345})
- .set("name", std::string("John Doe"))
- .set("balance", 1500.75)
- .set("active", true);
+- `<kcenon/container/container.h>` — Primary `value_container` / `message_buffer` API
+- `<kcenon/container/value_types.h>` — 16 `value_types` enum and compile-time type map
+- `<kcenon/container/value_store.h>` — Domain-agnostic key-value store
+- `<kcenon/container/schema.h>` — Schema validation and `validation_codes` (`-450..-459`)
+- `<kcenon/container/error_codes.h>` — Standardized `error_codes` (`[-499, -400]`)
+- `<kcenon/container/policy_container.h>` — Policy-based container variants (`recommended_container`)
+- `<kcenon/container/simd_batch.h>` — SIMD batch operations
+- `<kcenon/container/integration/messaging_integration.h>` — `messaging_container_builder`
 
-if (auto opt = c.get("name")) {
-    // opt is std::optional<optimized_value>
-}
-if (auto bal = c.get<double>("balance"); bal.is_ok()) {
-    // bal.value() == 1500.75
-}
-```
+See [docs/API_REFERENCE.md](docs/API_REFERENCE.md) and [docs/API_QUICK_REFERENCE.md](docs/API_QUICK_REFERENCE.md) for full details.
 
-## Build Options
+## Features
+
+- **16 Value Types**: `null_value`, `bool_value`, `short_value`, `ushort_value`, `int_value`, `uint_value`, `long_value`, `ulong_value`, `llong_value`, `ullong_value`, `float_value`, `double_value`, `string_value`, `bytes_value`, `container_value`, `array_value`.
+- **Multiple Serialization Codecs**: Binary, JSON, XML, and MessagePack via `serialize()`, `serialize_string()`, `deserialize()`, and `detect_format()`, with bounded deserialization depth (`#574`).
+- **Unified `Result<T>` Error Handling**: Integrates with `kcenon::common::Result<T>` and `VoidResult`.
+- **Concurrency & Memory Optimization**: `thread_safe_container`, RCU-based lock-free reads (`rcu_value`, `epoch_manager`), sharded `pool_allocator`, and non-owning span views (`get(key, as_view)`).
+- **C++20 Modules (Experimental)**: Optional `kcenon::container_modules` target (`CONTAINER_BUILD_MODULES=ON`, CMake 3.28+).
+- **Isolated gRPC Subproject**: Optional standalone `grpc/` subproject (not built by root `CMakeLists.txt`) using gRPC 1.60.0 and protobuf 4.25.1.
+
+See [docs/FEATURES.md](docs/FEATURES.md) and [docs/ASYNC_GUIDE.md](docs/ASYNC_GUIDE.md).
+
+## Configuration
 
 | Option | Default | Description |
 |--------|---------|-------------|
 | `KCENON_WITH_COMMON_SYSTEM` | `ON` | Mandatory `common_system` integration (`OFF` fails configure) |
 | `BUILD_TESTS` | `ON` | Build Google Test unit tests |
-| `BUILD_SHARED_LIBS` | `OFF` | Build shared instead of static library |
+| `BUILD_SHARED_LIBS` | `OFF` | Declared option (`container_system` target in `cmake/targets.cmake` is defined as `STATIC`) |
 | `USE_THREAD_SAFE_OPERATIONS` | `ON` | Enable thread-safe container operations |
 | `USE_LOCKFREE_BY_DEFAULT` | `OFF` | Use lock-free implementations by default |
 | `CONTAINER_USE_MEMORY_POOL` | `ON` | Enable custom memory pool for small allocations |
@@ -139,54 +154,43 @@ if (auto bal = c.get<double>("balance"); bal.is_ok()) {
 | `ENABLE_PERFORMANCE_METRICS` | `ON` | Enable performance metrics collection |
 | `CONTAINER_BUILD_MODULES` | `OFF` | Build experimental C++20 module target (`kcenon::container_modules`) |
 | `CONTAINER_BUILD_BENCHMARKS` | `OFF` | Build Google Benchmark targets |
+| `BUILD_DOCUMENTATION` | `ON` | Enable Doxygen `container_system_docs` / `docs` targets |
 | `BUILD_FUZZING` | `OFF` | Build libFuzzer targets (MessagePack, JSON, XML) |
 
-SIMD acceleration (ARM NEON / x86 AVX2) is auto-detected from target architecture compiler flags rather than controlled by a separate CMake option.
+SIMD acceleration (ARM NEON / x86 AVX2) is auto-detected from compiler flags rather than a separate CMake option.
 
-## Canonical Headers
+## Integration
 
-Use `<kcenon/container/...>` for all includes (legacy `<container/...>` forwarding headers are deprecated):
+`container_system` sits at **Tier 1** of the 14-repository kcenon C++20 ecosystem, depending only on `common_system` (Tier 0).
 
-- `<kcenon/container/container.h>` — Primary `value_container` / `message_buffer` API
-- `<kcenon/container/value_types.h>` — 16 `value_types` enum and compile-time type map
-- `<kcenon/container/value_store.h>` — Domain-agnostic key-value store
-- `<kcenon/container/schema.h>` — Container schema validation
-- `<kcenon/container/policy_container.h>` — Policy-based container variants (`recommended_container`)
-- `<kcenon/container/simd_batch.h>` — SIMD batch operations
-- `<kcenon/container/integration/messaging_integration.h>` — `messaging_container_builder`
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/diagrams/ecosystem-self-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/diagrams/ecosystem-self.svg">
+  <img src="docs/assets/diagrams/ecosystem-self.svg" alt="kcenon 14-repository ecosystem topology highlighting container_system">
+</picture>
 
-## Ecosystem Integration
+See [docs/ECOSYSTEM.md](docs/ECOSYSTEM.md) and [docs/integration/README.md](docs/integration/README.md).
 
-`container_system` sits at **Tier 1** of the 14-repository kcenon C++20 ecosystem, depending only on `common_system` (Tier 0). Downstream consumers include `messaging_system`, `file_trans_system`, `pacs_system`, and `database_system` (optional).
+## Performance
 
-```mermaid
-graph TD
-    A[common_system - Tier 0] --> B[container_system - Tier 1]
-    B --> C[messaging_system - Tier 5, experimental]
-    B --> D[file_trans_system - Tier 5]
-    B --> E[pacs_system - Tier 5]
-    B -. optional .-> F[database_system - Tier 3]
-```
+Benchmarks, methodology, and recorded CI baselines are maintained in [docs/BENCHMARKS.md](docs/BENCHMARKS.md) and [docs/performance/BASELINE.md](docs/performance/BASELINE.md).
 
-See [docs/ECOSYSTEM.md](docs/ECOSYSTEM.md) for the dependency matrix and [kcenon Ecosystem Overview](https://github.com/kcenon/common_system/blob/main/docs/ECOSYSTEM_OVERVIEW.md) for the full 14-repository catalog.
+## Testing
 
-## Documentation
+Unit, integration, sanitizer (ASan/TSan/UBSan), fuzzing, and static analysis suites run via CTest and GitHub Actions. See [docs/contributing/TESTING.md](docs/contributing/TESTING.md) and [docs/performance/SANITIZER_TEST_RESULTS.md](docs/performance/SANITIZER_TEST_RESULTS.md).
 
-| Document | Description |
-|----------|-------------|
-| [Getting Started](docs/GETTING_STARTED.md) | Setup, CMake presets, and first build |
-| [Architecture](docs/ARCHITECTURE.md) | Minimal dependency architecture and internals |
-| [API Reference](docs/API_REFERENCE.md) | Public types, serialization, and error codes |
-| [Features](docs/FEATURES.md) | Detailed feature overview and thread-safety model |
-| [Benchmarks](docs/BENCHMARKS.md) | Reproducible benchmark suites and measurement methodology |
-| [Async Guide](docs/ASYNC_GUIDE.md) | C++20 coroutine `task<T>`, `generator<T>`, and `async_container` |
-| [Schema & Serialization Policy](docs/SERIALIZATION_SCHEMA_POLICY_GUIDE.md) | Schema validation and format selection |
-| [SOUP Compliance](docs/SOUP.md) | IEC 62304 third-party software provenance |
-| [Changelog](CHANGELOG.md) | Release history and breaking-change notices |
-| [Documentation Index](docs/README.md) | Full documentation registry |
+## Troubleshooting
 
-## Contributing & License
+See [docs/guides/TROUBLESHOOTING.md](docs/guides/TROUBLESHOOTING.md), [docs/guides/FAQ.md](docs/guides/FAQ.md), or open a ticket on [GitHub Issues](https://github.com/kcenon/container_system/issues).
 
-Contributions are welcome via Pull Request against the target branch; see [docs/contributing/CONTRIBUTING.md](docs/contributing/CONTRIBUTING.md) and open issues on [GitHub Issues](https://github.com/kcenon/container_system/issues).
+## Contributing
+
+Contributions are welcome via Pull Request; see [docs/contributing/CONTRIBUTING.md](docs/contributing/CONTRIBUTING.md) and [docs/contributing/README_POLICY.md](docs/contributing/README_POLICY.md).
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md) for release history and breaking-change notices, and [docs/SOUP.md](docs/SOUP.md) for third-party provenance.
+
+## License
 
 Licensed under the Apache-2.0 WITH LLVM-exception license — see [LICENSE](LICENSE) for details.

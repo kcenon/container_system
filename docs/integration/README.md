@@ -18,10 +18,11 @@ This directory contains integration guides for using container_system with other
 
 ## Integration Guides
 
-- [With Common System](with-common-system.md) - Type utilities and concepts
-- [With Logger System](with-logger.md) - Logging serialization operations
-- [With Network System](with-network-system.md) - Network data serialization
-- [With Database System](with-database-system.md) - Data model serialization
+- [Integration with common_system](../guides/INTEGRATION.md#integration-with-common_system) - `Result<T>` error handling and shared interfaces
+- [Integration with messaging_system](../guides/INTEGRATION.md#integration-with-messaging_system) - Message container mapping and serialization
+- [Integration with network_system](../guides/INTEGRATION.md#integration-with-network_system) - Network transport serialization
+- [Integration with database_system](../guides/INTEGRATION.md#integration-with-database_system) - Data persistence and JSON storage
+- [Ecosystem Integration Map](../ECOSYSTEM.md) - Full 14-repository dependency overview
 
 ## Quick Start
 

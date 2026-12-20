@@ -155,29 +155,11 @@ container_system/
 
 ### 3.1 아키텍처 개요
 
-```mermaid
-graph TB
-    subgraph "Container System"
-        A[value_container] --> B[Serialization Layer]
-        B --> C[Binary Format]
-        B --> D[JSON Format]
-        B --> E[XML Format]
-        B --> F[Protobuf Format]
-    end
-
-    subgraph "gRPC Layer"
-        F --> G[Proto Compiler]
-        G --> H[Generated Code]
-        H --> I[gRPC Server]
-        H --> J[gRPC Client]
-    end
-
-    subgraph "External Systems"
-        I --> K[Service A]
-        I --> L[Service B]
-        J --> M[Remote Server]
-    end
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../assets/diagrams/grpc-architecture-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="../assets/diagrams/grpc-architecture.svg">
+  <img src="../assets/diagrams/grpc-architecture.svg" alt="격리된 gRPC 및 Protocol Buffers 통합 아키텍처">
+</picture>
 
 ### 3.2 Protocol Buffer 스키마
 
@@ -349,31 +331,11 @@ public:
 
 ### 4.1 개발 단계
 
-```mermaid
-gantt
-    title Container System gRPC 통합 일정
-    dateFormat  YYYY-MM-DD
-    section Phase 1
-    Proto 정의        :a1, 2024-02-01, 3d
-    빌드 시스템 업데이트     :a2, after a1, 2d
-    어댑터 레이어          :a3, after a2, 5d
-    유닛 테스트             :a4, after a3, 3d
-
-    section Phase 2
-    서비스 구현  :b1, after a4, 5d
-    클라이언트 라이브러리         :b2, after b1, 3d
-    통합 테스트      :b3, after b2, 3d
-
-    section Phase 3
-    네이티브 통합     :c1, after b3, 7d
-    성능 튜닝     :c2, after c1, 3d
-    문서화          :c3, after c2, 2d
-
-    section Phase 4
-    마이그레이션 도구        :d1, after c3, 3d
-    배포             :d2, after d1, 2d
-    모니터링             :d3, after d2, 2d
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../assets/diagrams/grpc-phases-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="../assets/diagrams/grpc-phases.svg">
+  <img src="../assets/diagrams/grpc-phases.svg" alt="gRPC 통합 4단계 로드맵">
+</picture>
 
 ### 4.2 세부 마일스톤
 

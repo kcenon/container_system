@@ -202,10 +202,10 @@ Real-time Processing: 99.8% 정시 전달
 
 ## 성능 테스트 결과 아카이브
 
-- **최신 보고서**: [performance_report.json](benchmarks/performance_report.json)
-- **과거 데이터**: [performance_history/](benchmarks/performance_history/)
-- **원시 벤치마크**: [raw_data/](benchmarks/raw_data/)
-- **비교 분석**: [comparisons/](benchmarks/comparisons/)
+- **베이스라인 메트릭**: [BASELINE.kr.md](BASELINE.kr.md)
+- **벤치마크 스위트**: [benchmarks/README.md](../../benchmarks/README.md)
+- **CI 베이스라인 아카이브**: [benchmarks/baselines/](../../benchmarks/baselines/)
+- **메모리 풀 벤치마크**: [MEMORY_POOL_PERFORMANCE.md](MEMORY_POOL_PERFORMANCE.md)
 
 ---
 

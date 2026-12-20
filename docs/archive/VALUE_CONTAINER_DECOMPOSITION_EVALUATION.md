@@ -3,14 +3,14 @@ doc_id: "CNT-PROJ-006"
 doc_title: "Value Container Class Decomposition Evaluation"
 doc_version: "1.0.0"
 doc_date: "2026-04-04"
-doc_status: "Released"
+doc_status: "Deprecated"
 project: "container_system"
 category: "PROJ"
 ---
 
 # Value Container Class Decomposition Evaluation
 
-> **SSOT**: This document is the single source of truth for **Value Container Class Decomposition Evaluation**.
+> **Deprecated / Archived**: Historical design evaluation for issue #287; superseded by the current modular CMake (`cmake/README.md`) and `include/kcenon/container/` architecture. Retained in `docs/archive/` for historical reference only.
 
 **Issue**: #287
 **Date**: 2026-01-16

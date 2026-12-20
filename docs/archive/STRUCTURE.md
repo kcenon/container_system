@@ -3,14 +3,14 @@ doc_id: "CNT-ARCH-006"
 doc_title: "Structure Documentation - Container System"
 doc_version: "1.0.0"
 doc_date: "2026-04-04"
-doc_status: "Released"
+doc_status: "Deprecated"
 project: "container_system"
 category: "ARCH"
 ---
 
 # Structure Documentation - Container System
 
-> **SSOT**: This document is the single source of truth for **Structure Documentation - Container System**.
+> **Deprecated / Archived**: Superseded by [PROJECT_STRUCTURE.md](../PROJECT_STRUCTURE.md) and [ARCHITECTURE.md](../ARCHITECTURE.md). Retained in `docs/archive/` for historical reference only.
 
 > **Version:** 0.1.0.0
 > **Last Updated:** 2025-10-22

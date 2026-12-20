@@ -188,7 +188,7 @@ A: No. The new namespace and include paths will only be available starting with 
 
 - [General Migration Guide](MIGRATION.md) - Migrating from messaging_system
 - [API Reference](../API_REFERENCE.md) - Complete API documentation
-- [Changelog](../CHANGELOG.md) - Version history and changes
+- [Changelog](../../CHANGELOG.md) - Version history and changes
 
 ---
 

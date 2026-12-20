@@ -30,8 +30,8 @@ which provide lock-free reads of `thread_safe_container` data.
 
 ## 1. RCU Pattern Implementation (`rcu_value<T>`)
 
-**Header**: `internal/rcu_value.h`
-**Namespace**: `container_module`
+**Header**: `<kcenon/container/internal/rcu_value.h>`
+**Namespace**: `kcenon::container`
 
 ### What is RCU?
 
@@ -143,8 +143,8 @@ operations) for simplicity and safety.
 
 ## 2. Epoch-Based Reclamation (`epoch_manager`)
 
-**Header**: `internal/epoch_manager.h`
-**Namespace**: `container_module`
+**Header**: `<kcenon/container/internal/epoch_manager.h>`
+**Namespace**: `kcenon::container`
 
 ### The Problem
 
@@ -154,42 +154,29 @@ Simply calling `delete` would cause use-after-free.
 
 ### The Solution: Epoch-Based Reclamation
 
-`epoch_manager` implements a three-epoch rotation scheme:
+`epoch_manager` implements a three-epoch rotation scheme paired with wait-free `rcu_value<T>` reads:
 
-```
-Epoch 0          Epoch 1          Epoch 2
-+-----------+    +-----------+    +-----------+
-| Retire    |    | Retire    |    | Retire    |
-| List      |    | List      |    | List      |
-+-----------+    +-----------+    +-----------+
-     ^                                  |
-     |       2 epoch gap = safe         |
-     +----------------------------------+
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../assets/diagrams/lockfree-rcu-ebr-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="../assets/diagrams/lockfree-rcu-ebr.svg">
+  <img src="../assets/diagrams/lockfree-rcu-ebr.svg" alt="Lock-Free RCU Reads and 3-Epoch Reclamation Lifecycle">
+</picture>
 
 The algorithm:
 
-1. A **global epoch counter** advances monotonically
-2. Threads **pin** to the current epoch when entering a critical section
-3. Writers **retire** pointers to the current epoch's retire list
-4. After 2 epoch advances, retired memory from the oldest epoch is safely reclaimable
+1. A **global epoch counter** advances monotonically across 3 epoch slots (`NUM_EPOCHS = 3`)
+2. Threads **pin** to the current epoch when entering a critical section (`enter_critical()` with `std::memory_order_seq_cst` fence on weakly ordered architectures such as ARM64)
+3. Writers **retire** pointers to the current epoch's retire list (`defer_delete()`)
+4. After 2 epoch advances, retired memory from the oldest epoch is safely reclaimable (`try_gc()`)
 
 The 2-epoch gap guarantees that no thread can still be reading memory retired in
 that epoch, because all threads must have exited and re-entered since then.
 
 ### Thread Lifecycle
 
-```
-Thread A                                 epoch_manager
---------                                 -------------
-enter_critical()  ─────────────────>     thread_epoch = global_epoch (pin)
-  ... read lock-free data ...
-exit_critical()   ─────────────────>     thread_epoch = INACTIVE (unpin)
-```
-
-Each thread has a `thread_local` epoch variable:
-- `INACTIVE` (= `UINT64_MAX`): Thread is not in a critical section
-- Any other value: Thread is pinned to that epoch
+Each thread holds an atomic epoch slot:
+- `INACTIVE` (= `UINT64_MAX`): Thread is not in a critical section (`exit_critical()`)
+- Any other value: Thread is pinned to that epoch (`enter_critical()`)
 
 ### Deferred Deletion
 

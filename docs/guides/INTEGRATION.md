@@ -12,7 +12,7 @@ category: "INTR"
 
 > **SSOT**: This document is the single source of truth for **Integration Guide - Container System**.
 
-> **Language:** **English** | [한국어](INTEGRATION.kr.md)
+> **Language:** **English** (Korean translation not available; see [ECOSYSTEM.md](../ECOSYSTEM.md) and [README.kr.md](../../README.kr.md))
 
 ## Overview
 
@@ -461,7 +461,7 @@ auto data = container->serialize_to_binary();
 
 ### Complete Integration Example
 
-See [examples/integration_example/](examples/integration_example/) for a complete application demonstrating:
+See [examples/messaging_integration_example.cpp](../../examples/messaging_integration_example.cpp) for a complete application demonstrating:
 - Container creation and population
 - Network transmission via network_system
 - Database persistence via database_system
@@ -481,8 +481,8 @@ make
 
 ## Support
 
-- **Documentation**: [docs/](docs/)
-- **API Reference**: [docs/API_REFERENCE.md](docs/API_REFERENCE.md)
+- **Documentation**: [Documentation Index](../README.md)
+- **API Reference**: [API Reference](../API_REFERENCE.md)
 - **Issues**: [GitHub Issues](https://github.com/kcenon/container_system/issues)
 - **Email**: kcenon@naver.com
 

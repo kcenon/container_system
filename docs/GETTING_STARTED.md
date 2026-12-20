@@ -1,3 +1,13 @@
+---
+doc_id: "CNT-GUID-011"
+doc_title: "Getting Started Guide"
+doc_version: "1.0.0"
+doc_date: "2026-12-20"
+doc_status: "Released"
+project: "container_system"
+category: "GUID"
+---
+
 # Getting Started with container_system
 
 A step-by-step guide to using `container_system` -- from installation through
