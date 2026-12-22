@@ -5,6 +5,7 @@ on:
     paths:
       - 'README.md'
       - 'README.kr.md'
+      - 'AGENTS.md'
       - 'CLAUDE.md'
       - 'LICENSE-THIRD-PARTY'
       - 'docs/SOUP.md'
@@ -19,6 +20,7 @@ on:
     paths:
       - 'README.md'
       - 'README.kr.md'
+      - 'AGENTS.md'
       - 'CLAUDE.md'
       - 'LICENSE-THIRD-PARTY'
       - 'docs/SOUP.md'

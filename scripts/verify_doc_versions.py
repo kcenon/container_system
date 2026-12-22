@@ -24,6 +24,7 @@ TRACKED_LIBS = ("grpc", "protobuf")
 # Documentation files that must agree with vcpkg.json.
 DOCS = (
     "README.md",
+    "AGENTS.md",
     "CLAUDE.md",
     "LICENSE-THIRD-PARTY",
     "docs/SOUP.md",
