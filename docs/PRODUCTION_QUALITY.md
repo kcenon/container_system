@@ -643,11 +643,11 @@ scripts\build.bat
 # Run benchmarks
 ./build/tests/performance_tests --benchmark_format=json > results.json
 
-# Compare to baseline
-python scripts/compare_benchmarks.py \
-  --baseline benchmarks/BASELINE.md \
-  --results results.json \
-  --threshold 0.10
+# Compare using common_system interleaved A/B comparator
+python3 ../common_system/ci/perf/compare_benchmarks.py \
+  --base baseline.json \
+  --head results.json \
+  --threshold-pct 10
 
 # Exit code: 0 (pass), 1 (regression detected)
 ```
