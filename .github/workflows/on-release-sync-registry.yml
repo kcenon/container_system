@@ -22,7 +22,7 @@ jobs:
   # is later modified. Bump this ref deliberately when accepting future
   # upstream changes.
   sync:
-    uses: kcenon/common_system/.github/workflows/sync-vcpkg-registry.yml@fdb4eef520f3290b365bb817f7f697ec13980f1e
+    uses: kcenon/common_system/.github/workflows/sync-vcpkg-registry.yml@15536859d661d2f393d49d23d589b51e2ec19ac7
     with:
       port-name: kcenon-container-system
       version: ${{ github.event.release.tag_name }}
