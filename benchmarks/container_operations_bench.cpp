@@ -10,7 +10,7 @@
 
 #include <benchmark/benchmark.h>
 #include <kcenon/container/container.h>
-#include "tests/test_compat.h"
+#include "../tests/test_compat.h"
 
 using namespace kcenon::container;
 

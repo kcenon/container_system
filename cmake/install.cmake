@@ -20,7 +20,7 @@ set(CONTAINER_SYSTEM_CMAKE_INSTALL_DIR "${CMAKE_INSTALL_LIBDIR}/cmake/container_
 #   - include/container/         (deprecated forwarding headers; see DEPRECATION note below)
 # =============================================================================
 install(FILES
-    ${CMAKE_CURRENT_SOURCE_DIR}/container.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/include/container.h
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
     COMPONENT Development
 )

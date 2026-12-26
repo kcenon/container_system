@@ -36,7 +36,7 @@ if(benchmark_FOUND OR BENCHMARK_FOUND)
     # Add include directories for proper header resolution
     target_include_directories(container_benchmarks
         PRIVATE
-            ${CMAKE_CURRENT_SOURCE_DIR}/..
+            ${CMAKE_CURRENT_SOURCE_DIR}/../include
     )
 
     target_compile_features(container_benchmarks PRIVATE cxx_std_20)

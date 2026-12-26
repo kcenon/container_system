@@ -58,7 +58,7 @@ foreach(EXAMPLE ${EXAMPLE_PROGRAMS})
 
     # Include directories
     target_include_directories(${EXAMPLE} PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/..
+        ${CMAKE_CURRENT_SOURCE_DIR}/../include
     )
 
     # Add Asio include directories for asio_integration_example
