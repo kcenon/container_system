@@ -127,7 +127,7 @@ add_library(container_grpc_adapter STATIC
 
 target_include_directories(container_grpc_adapter PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
-    ${CMAKE_CURRENT_SOURCE_DIR}/..  # Access existing container headers (read-only)
+    ${CMAKE_CURRENT_SOURCE_DIR}/../include  # Access existing container headers (read-only)
     ${PROTO_OUTPUT_DIR}
 )
 
@@ -152,7 +152,7 @@ add_library(container_grpc STATIC
 
 target_include_directories(container_grpc PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
-    ${CMAKE_CURRENT_SOURCE_DIR}/..
+    ${CMAKE_CURRENT_SOURCE_DIR}/../include
     ${PROTO_OUTPUT_DIR}
 )
 

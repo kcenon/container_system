@@ -13,7 +13,7 @@
 
 #include <gtest/gtest.h>
 #include "test_config.h"
-#include <utilities/core/formatter.h>
+#include <core/formatter.h>
 #include <iostream>
 #include <cstdlib>
 

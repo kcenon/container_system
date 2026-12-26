@@ -48,8 +48,11 @@ set_target_properties(container_system PROPERTIES
 # Public include directories (for consumers of this library)
 target_include_directories(container_system PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
     $<INSTALL_INTERFACE:include>
+)
+
+target_include_directories(container_system PRIVATE
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/utilities>
 )
 
 ##################################################

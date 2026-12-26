@@ -25,7 +25,7 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
         add_executable(fuzz_deserialize fuzz_deserialize.cpp)
         target_link_libraries(fuzz_deserialize PRIVATE container_system)
         target_include_directories(fuzz_deserialize PRIVATE
-            ${CMAKE_SOURCE_DIR}
+            ${CMAKE_SOURCE_DIR}/include
         )
         set_target_properties(fuzz_deserialize PROPERTIES
             COMPILE_FLAGS "${FUZZ_COMPILE_FLAGS}"
@@ -36,7 +36,7 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
         add_executable(fuzz_container_deserialize fuzz_container_deserialize.cpp)
         target_link_libraries(fuzz_container_deserialize PRIVATE container_system)
         target_include_directories(fuzz_container_deserialize PRIVATE
-            ${CMAKE_SOURCE_DIR}
+            ${CMAKE_SOURCE_DIR}/include
         )
         set_target_properties(fuzz_container_deserialize PROPERTIES
             COMPILE_FLAGS "${FUZZ_COMPILE_FLAGS}"
@@ -47,7 +47,7 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
         add_executable(fuzz_msgpack_deserialize fuzz_msgpack_deserialize.cpp)
         target_link_libraries(fuzz_msgpack_deserialize PRIVATE container_system)
         target_include_directories(fuzz_msgpack_deserialize PRIVATE
-            ${CMAKE_SOURCE_DIR}
+            ${CMAKE_SOURCE_DIR}/include
         )
         set_target_properties(fuzz_msgpack_deserialize PROPERTIES
             COMPILE_FLAGS "${FUZZ_COMPILE_FLAGS}"
@@ -58,7 +58,7 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
         add_executable(fuzz_formats_deserialize fuzz_formats_deserialize.cpp)
         target_link_libraries(fuzz_formats_deserialize PRIVATE container_system)
         target_include_directories(fuzz_formats_deserialize PRIVATE
-            ${CMAKE_SOURCE_DIR}
+            ${CMAKE_SOURCE_DIR}/include
         )
         set_target_properties(fuzz_formats_deserialize PROPERTIES
             COMPILE_FLAGS "${FUZZ_COMPILE_FLAGS}"

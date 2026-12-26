@@ -61,7 +61,7 @@ jobs:
             -C build/lib . || true
           # Also package headers
           tar -czvf artifacts/container-system-${VERSION}-headers.tar.gz \
-            -C . core internal container.h
+            -C include .
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v7

@@ -2,7 +2,7 @@
 // Copyright (c) 2026, kcenon
 // See the LICENSE file in the project root for full license information.
 
-#include "utilities/core/formatter.h"
+#include "core/formatter.h"
 #include <gtest/gtest.h>
 #include <iterator>
 #include <string>
