@@ -153,6 +153,7 @@ foreach(TEST_SOURCE ${TEST_SOURCES})
     # Include directories
     # Note: container_system already provides necessary include paths via target_link_libraries
     target_include_directories(${TEST_NAME} PRIVATE
+        ${PROJECT_SOURCE_DIR}/utilities
         ${GTEST_INCLUDE_DIRS}
     )
 
@@ -186,7 +187,7 @@ set_tests_properties(deserialization_limits_tests PROPERTIES LABELS "security;re
 add_executable(formatter_fallback_tests formatter_tests.cpp)
 target_compile_definitions(formatter_fallback_tests PRIVATE UTILITY_MODULE_HAS_STD_FORMAT=0)
 target_include_directories(formatter_fallback_tests PRIVATE
-    ${PROJECT_SOURCE_DIR} ${GTEST_INCLUDE_DIRS})
+    ${PROJECT_SOURCE_DIR}/utilities ${GTEST_INCLUDE_DIRS})
 target_link_libraries(formatter_fallback_tests PRIVATE ${GTEST_LIBRARIES} Threads::Threads)
 add_test(NAME formatter_fallback_tests COMMAND formatter_fallback_tests)
 set_tests_properties(formatter_fallback_tests PROPERTIES TIMEOUT 300)
@@ -222,7 +223,6 @@ target_link_libraries(container_base_unit
 )
 
 target_include_directories(container_base_unit PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/../
     ${GTEST_INCLUDE_DIRS}
 )
 
@@ -233,7 +233,6 @@ target_link_libraries(container_messaging_unit
 )
 
 target_include_directories(container_messaging_unit PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/../
     ${GTEST_INCLUDE_DIRS}
 )
 
@@ -245,7 +244,6 @@ target_link_libraries(all_tests
 )
 
 target_include_directories(all_tests PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/../
     ${GTEST_INCLUDE_DIRS}
 )
 

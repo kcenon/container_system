@@ -8,7 +8,7 @@
 
 # Main include file
 set(MAIN_HEADER
-    ${CMAKE_CURRENT_SOURCE_DIR}/container.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/include/container.h
 )
 
 # Core files (public API)

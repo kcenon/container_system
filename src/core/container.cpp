@@ -4,8 +4,8 @@
 
 #include <kcenon/container/container.h>
 
-#include "utilities/core/formatter.h"
-#include "utilities/core/convert_string.h"
+#include "core/formatter.h"
+#include "core/convert_string.h"
 
 #include <kcenon/container/value_types.h>
 #include <kcenon/container/internal/value.h>

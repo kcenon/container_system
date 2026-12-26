@@ -3,7 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 #include <kcenon/container/internal/thread_safe_container.h>
-#include "utilities/core/formatter.h"
+#include "core/formatter.h"
 #include <algorithm>
 #include <cstring>
 #include <span>

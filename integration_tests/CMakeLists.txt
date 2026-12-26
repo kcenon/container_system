@@ -53,6 +53,7 @@ foreach(TEST_SOURCE ${INTEGRATION_TEST_SOURCES})
     target_include_directories(${TEST_TARGET} PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}
         ${CMAKE_CURRENT_SOURCE_DIR}/framework
+        ${PROJECT_SOURCE_DIR}/utilities
         ${GTEST_INCLUDE_DIRS}
     )
 

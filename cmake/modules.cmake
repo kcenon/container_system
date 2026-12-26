@@ -43,7 +43,6 @@ target_sources(container_system_modules
 # Include directories for module target
 target_include_directories(container_system_modules PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
     $<INSTALL_INTERFACE:include>
 )
 

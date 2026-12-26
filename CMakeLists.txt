@@ -18,8 +18,11 @@ cmake_minimum_required(VERSION 3.20)
 ##################################################
 
 # Project definition
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" PROJECT_VERSION_RAW)
+string(STRIP "${PROJECT_VERSION_RAW}" PROJECT_VERSION_FULL)
+string(REGEX REPLACE "[-+].*$" "" PROJECT_VERSION "${PROJECT_VERSION_FULL}")
 project(container_system
-    VERSION 1.0.0
+    VERSION ${PROJECT_VERSION}
     DESCRIPTION "Advanced C++20 Container System with Thread-Safe Operations and Messaging Integration"
     LANGUAGES CXX
 )
