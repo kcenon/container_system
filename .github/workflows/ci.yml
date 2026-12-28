@@ -15,19 +15,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-24.04
-            compiler: gcc
-            triplet: x64-linux
-          - os: ubuntu-24.04
-            compiler: clang
-            triplet: x64-linux
-          - os: macos-15
-            compiler: clang
-            triplet: arm64-osx
-          - os: windows-2022
-            compiler: msvc
-            triplet: x64-windows
+        # Run macos-15 hosted build only on main targets or manual dispatch
+        include: ${{ fromJSON(((github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.base_ref == 'main') || github.event_name == 'workflow_dispatch') && '[{"os":"ubuntu-24.04","compiler":"gcc","triplet":"x64-linux"},{"os":"ubuntu-24.04","compiler":"clang","triplet":"x64-linux"},{"os":"macos-15","compiler":"clang","triplet":"arm64-osx"},{"os":"windows-2022","compiler":"msvc","triplet":"x64-windows"}]') || '[{"os":"ubuntu-24.04","compiler":"gcc","triplet":"x64-linux"},{"os":"ubuntu-24.04","compiler":"clang","triplet":"x64-linux"},{"os":"windows-2022","compiler":"msvc","triplet":"x64-windows"}]') }}
 
     steps:
     - name: Checkout code
