@@ -12,6 +12,7 @@ on:
       - 'core/**'
       - 'include/**'
   pull_request:
+    branches: [main]
     paths:
       - 'CMakeLists.txt'
       - 'cmake/**'
