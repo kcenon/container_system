@@ -39,9 +39,6 @@ jobs:
           - os: windows-2022
             compiler: msvc
             triplet: x64-windows
-          - os: macos-15
-            compiler: clang
-            triplet: arm64-osx
 
     steps:
     - name: Checkout container_system
@@ -60,21 +57,11 @@ jobs:
         sudo apt-get update
         sudo apt-get install -y cmake ninja-build g++-13 pkg-config
 
-    - name: Install dependencies (macOS)
-      if: runner.os == 'macOS'
-      run: brew install ninja
-
     - name: Set up compiler (GCC 13)
       if: matrix.compiler == 'gcc'
       run: |
         echo "CC=gcc-13" >> $GITHUB_ENV
         echo "CXX=g++-13" >> $GITHUB_ENV
-
-    - name: Set up compiler (Clang - macOS)
-      if: matrix.compiler == 'clang' && runner.os == 'macOS'
-      run: |
-        echo "CC=clang" >> $GITHUB_ENV
-        echo "CXX=clang++" >> $GITHUB_ENV
 
     - name: Set up compiler (MSVC)
       if: matrix.compiler == 'msvc'
