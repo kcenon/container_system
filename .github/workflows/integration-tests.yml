@@ -43,8 +43,6 @@ jobs:
             build_type: Debug
           - os: ubuntu-24.04
             build_type: Release
-          - os: macos-15
-            build_type: Release
 
     steps:
     - name: Checkout code
@@ -66,11 +64,6 @@ jobs:
         sudo apt-get update
         # Ubuntu 24.04 has GCC 14 by default with C++20 <format> support
         sudo apt-get install -y cmake ninja-build clang libgtest-dev libgmock-dev lcov pkg-config
-
-    - name: Install dependencies (macOS)
-      if: runner.os == 'macOS'
-      run: |
-        brew install ninja googletest lcov
 
     - name: Set up compiler (Linux)
       if: runner.os == 'Linux'

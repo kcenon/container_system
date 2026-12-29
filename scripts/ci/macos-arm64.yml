@@ -1,0 +1,46 @@
+# Reviewed shell steps for isolated local macOS arm64 verification.
+jobs:
+  regression:
+    steps:
+      - name: Record macOS arm64 toolchain metadata
+        run: |
+          set -euo pipefail
+          sw_vers
+          clang++ --version | head -n 1
+          cmake --version | head -n 1
+          ninja --version
+
+      - name: Clone common_system dependency
+        run: |
+          set -euo pipefail
+          rm -rf common_system
+          git clone --depth 1 https://github.com/kcenon/common_system.git common_system
+
+      - name: Configure, build, and run unit tests
+        run: |
+          set -euo pipefail
+          cmake -B build-unit -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_FIND_PACKAGE_TARGETS_GLOBAL=ON \
+            -DCMAKE_CXX_COMPILER=/usr/bin/clang++ \
+            -DKCENON_WITH_COMMON_SYSTEM=ON \
+            -DBUILD_TESTS=ON \
+            -DBUILD_CONTAINER_SAMPLES=ON \
+            -DBUILD_CONTAINER_EXAMPLES=ON
+          cmake --build build-unit --config Debug -j"$(sysctl -n hw.ncpu)"
+          ctest --test-dir build-unit -C Debug --output-on-failure --no-tests=error
+
+      - name: Configure, build, and run Release integration tests
+        run: |
+          set -euo pipefail
+          cmake -B build-int -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_FIND_PACKAGE_TARGETS_GLOBAL=ON \
+            -DCMAKE_CXX_COMPILER=/usr/bin/clang++ \
+            -DKCENON_WITH_COMMON_SYSTEM=ON \
+            -DBUILD_TESTS=ON \
+            -DCONTAINER_BUILD_INTEGRATION_TESTS=ON \
+            -DBUILD_CONTAINER_SAMPLES=OFF \
+            -DBUILD_CONTAINER_EXAMPLES=OFF
+          cmake --build build-int --config Release -j"$(sysctl -n hw.ncpu)"
+          ctest --test-dir build-int -C Release --output-on-failure --no-tests=error
