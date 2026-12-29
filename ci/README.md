@@ -95,3 +95,26 @@ release identity or the generated port archive hash fails validation. The reusab
 workflow is pinned to the reviewed revision that implements both stages.
 The release-triggered workflow checks an already published tag; its enforcing
 prepublication boundary is the registry sync.
+
+## Scheduled workflow operations
+
+[Container #554](https://github.com/kcenon/container_system/issues/554) moves
+the daily CVE schedule to a weekly schedule, keeping five weekly schedules (zero
+daily) and dropping the unused `gitsubmodule` Dependabot entry:
+
+| Workflow | UTC schedule | Purpose |
+| --- | --- | --- |
+| `sbom.yml` | Sunday 03:00 | Syft SBOM and Grype scan of that inventory |
+| `osv-scanner.yml` | Sunday 03:17 | OSV manifest and filesystem vulnerability scan |
+| `soak-diagnostic.yml` | Sunday 07:17 | Diagnostic memory/FD soak check |
+| `fuzzing.yml` | Monday 02:00 | libFuzzer deserialization harnesses |
+| `cve-scan.yml` | Wednesday 04:41 | Trivy filesystem scan and license checks |
+
+`scheduled-workflow-health.yml` inspects completed default-branch scheduled
+runs of these five workflows via `scripts/scheduled_workflows.py` and opens or
+updates one marked tracking issue per workflow on non-success conclusions.
+
+```sh
+python3 scripts/scheduled_workflows.py audit \
+  --since <delivery-or-activation-time> --output scheduled-observation.json
+```

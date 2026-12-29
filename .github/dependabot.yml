@@ -13,15 +13,3 @@ updates:
     labels:
       - "dependencies"
       - "github-actions"
-
-  # Enable version updates for git submodules
-  - package-ecosystem: "gitsubmodule"
-    directory: "/"
-    target-branch: "develop"
-    schedule:
-      interval: "weekly"
-    assignees:
-      - "kcenon"
-    labels:
-      - "dependencies"
-      - "submodules"
