@@ -5,7 +5,7 @@ vcpkg_from_github(
     OUT_SOURCE_PATH SOURCE_PATH
     REPO kcenon/container_system
     REF "v${VERSION}"
-    SHA512 680ec3dc12797b26bef55ed8e918abb0a1ff0e91a3c5c9efc7864cccec93a569b580265d57166e4732833a3c6c50183ed77a305f44c1ac77e942b0d1a993204c
+    SHA512 ef9d9c971011c92dabafd4e491e59ec2f8ffd9d63c911b9b04c3afe527eea5965c5bf8ecb15ced48f21f90c5967a6bd490c6eb62d168fa170cc4d40e782b1821
     HEAD_REF main
 )
 
